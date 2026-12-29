@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, mock, test } from "node:test";
+import { HAClient } from "../src/data/ha.js";
+
+class FakeWebSocket {
+  static OPEN = 1;
+  readyState = FakeWebSocket.OPEN;
+  sent = [];
+
+  constructor(url) {
+    this.url = url;
+  }
+
+  close() {
+    this.readyState = 3;
+    this.onclose();
+  }
+
+  receive(msg) {
+    this.onmessage({ data: JSON.stringify(msg) });
+  }
+
+  send(text) {
+    this.sent.push(JSON.parse(text));
+  }
+}
+globalThis.WebSocket = FakeWebSocket;
+
+let client;
+let ws;
+
+beforeEach(() => {
+  mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  client = new HAClient({ ha: { url: "https://ha.example/", token: "secret", restBase: "/ha" } }, [
+    "sensor.a",
+  ]);
+  client.connect();
+  ws = client.ws;
+});
+
+afterEach(() => mock.timers.reset());
+
+// Answer the client's latest message.
+const answer = (result) =>
+  ws.receive({ id: ws.sent.at(-1).id, type: "result", success: true, result });
+
+test("connecting authenticates, then subscribes to the entities", () => {
+  assert.equal(ws.url, "wss://ha.example/api/websocket");
+  ws.receive({ type: "auth_required" });
+  assert.deepEqual(ws.sent, [{ type: "auth", access_token: "secret" }]);
+  ws.receive({ type: "auth_ok" });
+  assert.equal(client.status, "connected");
+  assert.deepEqual(ws.sent[1], { id: 1, type: "subscribe_entities", entity_ids: ["sensor.a"] });
+});
+
+test("a rejected token is not retried", () => {
+  ws.receive({ type: "auth_invalid" });
+  mock.timers.tick(60000);
+  assert.equal(client.status, "auth_failed");
+  assert.equal(client.ws, ws);
+});
+
+test("a dropped connection rejects what was waiting and reconnects", async () => {
+  const waiting = client.send({ type: "ping" });
+  ws.close();
+  await assert.rejects(waiting, /disconnected/);
+  await assert.rejects(client.send({ type: "ping" }), /disconnected/);
+  assert.equal(client.status, "disconnected");
+  mock.timers.tick(1000);
+  assert.notEqual(client.ws, ws);
+  assert.equal(client.status, "connecting");
+});
+
+test("results settle the message with the same ID", async () => {
+  const first = client.send({ type: "one" });
+  const second = client.send({ type: "two" });
+  ws.receive({ id: 2, type: "result", success: false, error: { message: "nope" } });
+  ws.receive({ id: 1, type: "result", success: true, result: 42 });
+  assert.equal(await first, 42);
+  await assert.rejects(second, /nope/);
+});
+
+test("compressed state updates add, change and remove entities", () => {
+  ws.receive({ type: "auth_ok" });
+  const changes = [];
+  client.on("state", (ids) => changes.push([...ids]));
+  const event = (e) => ws.receive({ id: client.subId, type: "event", event: e });
+
+  event({ a: { "sensor.a": { s: "1", a: { unit: "W", old: true }, lc: 10 } } });
+  assert.deepEqual(client.getState("sensor.a"), {
+    entity_id: "sensor.a",
+    state: "1",
+    attributes: { unit: "W", old: true },
+    last_changed: "1970-01-01T00:00:10.000Z",
+    last_updated: "1970-01-01T00:00:10.000Z",
+  });
+
+  event({ c: { "sensor.a": { "+": { s: "2", a: { unit: "kW" }, lu: 20 }, "-": { a: ["old"] } } } });
+  assert.deepEqual(client.getState("sensor.a"), {
+    entity_id: "sensor.a",
+    state: "2",
+    attributes: { unit: "kW" },
+    last_changed: "1970-01-01T00:00:10.000Z",
+    last_updated: "1970-01-01T00:00:20.000Z",
+  });
+
+  event({ c: { "sensor.unknown": { "+": { s: "1" } } } });
+  event({ r: ["sensor.a"] });
+  assert.equal(client.getState("sensor.a"), null);
+  assert.deepEqual(changes, [["sensor.a"], ["sensor.a"], ["sensor.a"]]);
+});
+
+test("history keeps numeric readings, in milliseconds", async () => {
+  const history = client.fetchHistory("sensor.a", new Date(0));
+  answer({
+    "sensor.a": [
+      { s: "1.5", lu: 1 },
+      { s: "unavailable", lu: 2 },
+      { s: "3", lc: 3 },
+    ],
+  });
+  assert.deepEqual(await history, [
+    { t: 1000, v: 1.5 },
+    { t: 3000, v: 3 },
+  ]);
+});
+
+test("calendars are read through the proxy, and one failing leaves the others", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url, { headers }) => {
+    assert.equal(headers.Authorization, "Bearer secret");
+    if (!url.startsWith("/ha/api/calendars/calendar.good?")) return { ok: false };
+    return {
+      ok: true,
+      json: async () => [
+        { summary: "Trip", start: { date: "2026-01-02" }, end: { date: "2026-01-03" } },
+        {
+          summary: "Lunch",
+          start: { dateTime: "2026-01-02T01:00:00Z" },
+          end: { dateTime: "2026-01-02T02:00:00Z" },
+        },
+      ],
+    };
+  });
+  const events = await client.fetchCalendarEvents(
+    ["calendar.bad", "calendar.good"],
+    new Date(0),
+    new Date(1),
+  );
+  assert.deepEqual(
+    events.map((e) => [e.summary, e.allDay, e.calendar, +e.start]),
+    [
+      ["Trip", true, "calendar.good", +new Date(2026, 0, 2)],
+      ["Lunch", false, "calendar.good", Date.UTC(2026, 0, 2, 1)],
+    ],
+  );
+});
