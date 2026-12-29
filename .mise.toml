@@ -8,7 +8,14 @@ description = "Build The Dashboard Into dist/"
 run = "npm run build"
 
 [tasks.check]
-depends = ["build", "check:base", "check:javascript", "check:python"]
+depends = [
+  "build",
+  "check:base",
+  "check:javascript",
+  "check:python",
+  "test:javascript",
+  "test:python",
+]
 
 [tasks."check:javascript"]
 description = "Lint JavaScript"
@@ -24,3 +31,7 @@ sources = ["package-lock.json"]
 depends = ["build"]
 description = "Serve The Dashboard On Port 8080"
 run = "./serve.py"
+
+[tasks."test:javascript"]
+description = "Run JavaScript Unit Tests & Settings Parity Check"
+run = "node --test 'tests/*.test.js'"

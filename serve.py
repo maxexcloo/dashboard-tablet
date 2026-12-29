@@ -152,6 +152,7 @@ class Handler(SimpleHTTPRequestHandler):
         return super().translate_path(path)
 
 
-port = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
-print(f"Dashboard on http://localhost:{port}", flush=True)
-ThreadingHTTPServer(("", port), Handler).serve_forever()
+if __name__ == "__main__":
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
+    print(f"Dashboard on http://localhost:{port}", flush=True)
+    ThreadingHTTPServer(("", port), Handler).serve_forever()

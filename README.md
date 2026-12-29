@@ -79,6 +79,8 @@ Add `?mock=1` or `?mock=0` to force demo or live data, `?theme=dark` or
 - `src/header/`: connection button and day/night switch
 - `src/kiosk/`: scaling, resting under the screensaver and reloading updates
 - `src/lib/`, `src/styles/`: configuration, shared code and styles
+- `tests/`: unit tests, and a check that `example/settings.js` lists exactly the
+  settings `src/lib/config.js` reads
 
 ## Licence
 
