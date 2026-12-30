@@ -5,7 +5,7 @@ import { C } from "../../lib/config.js";
 import { clock24, startOfDay } from "../../lib/format.js";
 import { redraw } from "../../lib/redraw.js";
 
-export let events = [];
+let events = [];
 export const calInfo = Object.fromEntries(C.calendars.map((c) => [c.entity, c]));
 
 export async function refreshEvents() {
