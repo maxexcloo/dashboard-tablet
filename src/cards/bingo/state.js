@@ -67,9 +67,11 @@ export function vacState() {
 
 export let vacPending = null; // { svc, from, at } while waiting for Bingo to respond
 
+const PENDING_MS = 8000;
+
 // The pressed button stops waiting once Bingo's status changes, or after 8 seconds.
 export function settlePending(s) {
-  if (vacPending && (s.raw !== vacPending.from || Date.now() - vacPending.at > 8000))
+  if (vacPending && (s.raw !== vacPending.from || Date.now() - vacPending.at > PENDING_MS))
     vacPending = null;
 }
 
@@ -95,7 +97,11 @@ const VAC_TOAST = {
 // Send Bingo a command (a Home Assistant vacuum service), showing the button as pressed until it answers.
 export function sendToBingo(svc) {
   if (vacPending) return;
-  if (svc !== "locate") vacPending = { svc, from: vacState().raw, at: Date.now() };
+  if (svc !== "locate") {
+    vacPending = { svc, from: vacState().raw, at: Date.now() };
+    // Nothing else redraws the buttons if Bingo ignores it.
+    setTimeout(() => redraw("bingo"), PENDING_MS + 100);
+  }
   redraw("bingo");
   provider
     .callService("vacuum", svc, { entity_id: C.vacuum.entity })
