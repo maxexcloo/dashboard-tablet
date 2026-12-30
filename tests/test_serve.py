@@ -3,8 +3,10 @@
 import http.client
 import importlib.util
 import json
+import os
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -16,18 +18,47 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
+TOKEN = "server-side-token"
+UPGRADE = {
+    "Connection": "Upgrade",
+    "Sec-WebSocket-Key": "placeholder",
+    "Sec-WebSocket-Version": "13",
+    "Upgrade": "websocket",
+}
 received = []  # each (path, Authorization) the stand-in was asked for
+
+
+def read_frame(file):
+    """The text of a masked WebSocket message with a two-byte length."""
+    first, second, length = struct.unpack("!BBH", file.read(4))
+    assert (first, second) == (0x81, 0xFE)
+    mask = file.read(4)
+    return bytes(b ^ mask[i % 4] for i, b in enumerate(file.read(length)))
 
 
 class Upstream(BaseHTTPRequestHandler):
     def do_GET(self):
         received.append((self.path, self.headers["Authorization"]))
+        if self.headers["Upgrade"]:
+            self.websocket()
+            return
         body = b'{"from": "upstream"}'
         self.send_response(404 if self.path == "/api/missing" else 200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def websocket(self):
+        """Greets with its headers, notes the sign-in, then echoes what follows."""
+        self.wfile.write(
+            b"HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\n"
+            b"Upgrade: websocket\r\nSec-WebSocket-Accept: accepted\r\n\r\nhello"
+        )
+        received.append(json.loads(read_frame(self.rfile)))
+        while data := self.rfile.read1():
+            self.wfile.write(data)
+        received.append("closed")
 
     def log_message(self, *args):
         pass
@@ -53,7 +84,7 @@ class ServeTest(unittest.TestCase):
             "dist/index.html": "index",
             "memories/memories.json": "[]",
             "people/alex.svg": "photo",
-            "settings.js": f'"home-assistant-url": "http://127.0.0.1:{cls.upstream.server_port}/",',
+            "settings.js": "settings",
         }
         for name, text in files.items():
             path = root / name
@@ -64,7 +95,12 @@ class ServeTest(unittest.TestCase):
         script = shutil.copy(Path(__file__).parents[1] / "serve.py", root)
         spec = importlib.util.spec_from_file_location("serve", script)
         cls.serve = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.serve)
+        environment = {
+            "HA_ACCESS_TOKEN": f"{TOKEN}\n",
+            "HA_URL": f"http://127.0.0.1:{cls.upstream.server_port}/",
+        }
+        with mock.patch.dict(os.environ, environment):
+            spec.loader.exec_module(cls.serve)
         cls.serve.IMMICH_API_KEY = None
 
         class Handler(cls.serve.Handler):
@@ -99,7 +135,7 @@ class ServeTest(unittest.TestCase):
             "/": b"index",
             "/memories/memories.json": b"[]",
             "/people/alex.svg": b"photo",
-            "/settings.js?v=1": b'"home-assistant-url"',
+            "/settings.js?v=1": b"settings",
         }.items():
             with self.subTest(path):
                 response, body = self.get(path)
@@ -132,12 +168,12 @@ class ServeTest(unittest.TestCase):
 
     def test_proxy(self):
         response, body = self.get(
-            "/ha/api/calendars/calendar.a?start=1", {"Authorization": "Bearer token"}
+            "/ha/api/calendars/calendar.a?start=1", {"Authorization": "Bearer other"}
         )
         self.assertEqual((response.status, body), (200, b'{"from": "upstream"}'))
         self.assertEqual(response.headers["Content-Type"], "application/json")
         self.assertEqual(
-            received, [("/api/calendars/calendar.a?start=1", "Bearer token")]
+            received, [("/api/calendars/calendar.a?start=1", f"Bearer {TOKEN}")]
         )
 
     def test_proxy_passes_on_errors(self):
@@ -148,6 +184,45 @@ class ServeTest(unittest.TestCase):
         self.assertEqual(self.get("/ha/auth/token")[0].status, 404)
         self.assertEqual(received, [])
 
+    def open_websocket(self, origin):
+        """The connection, its reader and the reply's headers."""
+        address = ("127.0.0.1", self.server.server_port)
+        connection = socket.create_connection(address, timeout=10)
+        self.addCleanup(connection.close)
+        headers = {"Host": "dashboard.example", **UPGRADE}
+        if origin:
+            headers["Origin"] = origin
+        lines = [f"{name}: {value}\r\n" for name, value in headers.items()]
+        connection.sendall(
+            f"GET /ha/api/websocket HTTP/1.1\r\n{''.join(lines)}\r\n".encode()
+        )
+        reader = connection.makefile("rb")
+        self.addCleanup(reader.close)
+        return connection, reader, b"".join(iter(reader.readline, b"\r\n"))
+
+    def test_websocket_signs_in_for_the_browser(self):
+        connection, reader, headers = self.open_websocket("https://dashboard.example")
+        self.assertTrue(headers.startswith(b"HTTP/1.1 101 "))
+        self.assertIn(b"Sec-WebSocket-Accept: accepted\r\n", headers)
+        self.assertEqual(reader.read(5), b"hello")
+        connection.sendall(b"ping")
+        self.assertEqual(reader.read(4), b"ping")
+        self.assertEqual(received[1], {"type": "auth", "access_token": TOKEN})
+        connection.shutdown(socket.SHUT_WR)
+        self.assertEqual(reader.read(), b"")
+        for _ in range(100):
+            if received[-1] == "closed":
+                break
+            time.sleep(0.05)
+        self.assertEqual(received[-1], "closed")
+
+    def test_websocket_refuses_other_sites(self):
+        for origin in (None, "null", "https://other.example"):
+            with self.subTest(origin):
+                _, _, headers = self.open_websocket(origin)
+                self.assertIn(b" 403 ", headers.splitlines()[0])
+        self.assertEqual(received, [])
+
     def test_proxy_unreachable(self):
         with socket.socket() as unused:
             unused.bind(("127.0.0.1", 0))  # never listens, so connections are refused
@@ -155,6 +230,8 @@ class ServeTest(unittest.TestCase):
             self.addCleanup(setattr, self.serve, "HA_URL", url)
             self.serve.HA_URL = f"http://127.0.0.1:{unused.getsockname()[1]}"
             self.assertEqual(self.get("/ha/api/states")[0].status, 502)
+            _, _, headers = self.open_websocket("https://dashboard.example")
+            self.assertIn(b" 502 ", headers.splitlines()[0])
 
     def test_immich_needs_its_settings(self):
         self.assertEqual(self.get("/immich/memories")[0].status, 503)
@@ -211,27 +288,33 @@ class ServeTest(unittest.TestCase):
 
 
 class SettingsTest(unittest.TestCase):
-    def run_with(self, settings):
+    def run_with(self, settings=True, **environment):
         """What serve.py prints when it refuses to start with these settings."""
         with tempfile.TemporaryDirectory() as folder:
             script = shutil.copy(Path(__file__).parents[1] / "serve.py", folder)
-            if settings is not None:
-                Path(folder, "settings.js").write_text(settings, encoding="utf-8")
+            if settings:
+                Path(folder, "settings.js").touch()
             result = subprocess.run(
                 [sys.executable, script, "0"],
                 capture_output=True,
                 check=False,
+                env={"HA_ACCESS_TOKEN": TOKEN, "HA_URL": "http://ha.example"}
+                | environment,
                 text=True,
                 timeout=10,
             )
         self.assertEqual(result.returncode, 1)
         self.assertNotIn("Traceback", result.stderr)
+        self.assertNotIn(TOKEN, result.stderr)
         return result.stderr
 
     def test_missing_settings(self):
-        self.assertIn("Copy example/settings.js", self.run_with(None))
+        self.assertIn("Copy example/settings.js", self.run_with(settings=False))
 
-    def test_settings_without_a_url(self):
-        for settings in ("", '"home-assistant-url": "",'):
-            with self.subTest(settings):
-                self.assertIn('no "home-assistant-url"', self.run_with(settings))
+    def test_missing_environment(self):
+        for name in ("HA_ACCESS_TOKEN", "HA_URL"):
+            with self.subTest(name):
+                self.assertIn(f"{name} is not set", self.run_with(**{name: " "}))
+
+    def test_url_without_a_scheme(self):
+        self.assertIn("must start with", self.run_with(HA_URL="ha.example:8123"))

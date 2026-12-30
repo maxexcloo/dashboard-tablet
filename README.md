@@ -12,12 +12,19 @@ Copy the private files Git ignores, then fill them in:
 cp -Rn example/. .
 ```
 
-- `settings.js`: names, places, entity IDs and a long-lived access token
-  (Profile → Security) for a non-admin Home Assistant user. Without a token the
-  dashboard shows demo data. Anyone who can load the page can read this file, so
-  keep the dashboard off the internet.
+- `settings.js`: names, places and entity IDs.
 - `memories/`: the demo's photos.
 - `people/`: your profile photos.
+
+`serve.py` also needs these in its environment, never in `settings.js`:
+
+- `HA_URL`: Home Assistant's address, as `serve.py` reaches it.
+- `HA_ACCESS_TOKEN`: a long-lived access token (Profile → Security) for a
+  non-admin Home Assistant user.
+
+The token stays on the server, but anyone who can load the page can read
+`settings.js` and control Home Assistant as that user, so keep the dashboard off
+the internet.
 
 Everything else, such as colours, cities and timings, is in
 [`src/lib/config.js`](src/lib/config.js). Missing entities show "—"; tap the
@@ -49,9 +56,10 @@ status pill to list them.
 
 Pushes to `main` publish `ghcr.io/maxexcloo/home-dashboard`, tagged `latest` and
 `<date>-<workflow-run-number>`. Mount `settings.js` into `/app`, plus `people/`
-for your own photos, set `IMMICH_URL` and `IMMICH_API_KEY`, and serve port 8080
-behind a private address. The dashboard reloads itself when the container
-restarts.
+for your own photos, set `HA_URL`, `HA_ACCESS_TOKEN`, `IMMICH_URL` and
+`IMMICH_API_KEY`, and serve port 8080 behind a private address that keeps the
+`Host` header and passes WebSockets on. The dashboard reloads itself when the
+container restarts.
 
 [Kubelab](https://github.com/maxexcloo/kubelab/tree/main/apps/base/home-dashboard)
 runs mine, with each setting a field of the same name in 1Password, except the
@@ -68,8 +76,9 @@ mise run check
 mise run serve   # http://localhost:8080, proxying Home Assistant and Immich
 ```
 
-Add `?mock=1` or `?mock=0` to force demo or live data, `?theme=dark` or
-`?theme=light` to pin the theme and `?rest=1` to try the screensaver pause.
+Add `?mock=1` to show the demo data, which works with any `HA_URL` and
+`HA_ACCESS_TOKEN`, `?theme=dark` or `?theme=light` to pin the theme and `?rest=1`
+to try the screensaver pause.
 
 - `example/`: templates for the private files
 - `ha/`: Home Assistant automations to paste in

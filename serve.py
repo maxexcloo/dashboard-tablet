@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Serves the dashboard built into dist/ with its private files, passing /ha/api/... GET requests on to Home Assistant
-so REST calls need no CORS setup, and favourite photos from Immich so its API key stays out of the browser."""
+"""Serves the dashboard built into dist/ with its private files, passing /ha/api/... GET requests and its WebSocket on
+to Home Assistant, and favourite photos from Immich, so their credentials stay out of the browser."""
 
+import contextlib
+import http.client
 import json
 import os
 import posixpath
 import re
+import socket
+import struct
 import sys
 import threading
 import time
@@ -24,24 +28,43 @@ UNBUNDLED = ("/memories/", "/people/")
 VERSION = str(time.time_ns()).encode()
 
 
-def home_assistant_url(settings):
-    """The address in settings.js, or exit saying what to fix."""
+def required(name):
+    """The environment variable's value, or exit saying what to fix."""
+    if not (value := os.environ.get(name, "").strip()):
+        sys.exit(f"{name} is not set; see Setup in README.md")
+    return value
+
+
+HA_ACCESS_TOKEN = required("HA_ACCESS_TOKEN")
+HA_URL = required("HA_URL").rstrip("/")
+if not HA_URL.startswith(("http://", "https://")):
+    sys.exit("HA_URL must start with http:// or https://")
+if not (ROOT / "settings.js").is_file():
+    sys.exit(
+        f"Cannot find {ROOT / 'settings.js'}\n"
+        "Copy example/settings.js there and fill it in, or mount yours in the container."
+    )
+
+
+def auth_frame():
+    """The WebSocket message that signs in to Home Assistant, masked as a client's must be."""
+    message = json.dumps({"type": "auth", "access_token": HA_ACCESS_TOKEN}).encode()
+    message = message.ljust(126)  # so its length always takes the two-byte form
+    mask = os.urandom(4)
+    masked = bytes(byte ^ mask[i % 4] for i, byte in enumerate(message))
+    return struct.pack("!BBH", 0x81, 0x80 | 126, len(message)) + mask + masked
+
+
+def relay(read, write, sockets):
+    """Passes bytes on until either side closes or goes quiet, then hangs up on both."""
     try:
-        text = settings.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as error:
-        sys.exit(
-            f"Cannot read {settings}: {error}\n"
-            "Copy example/settings.js there and fill it in, or mount yours in the container."
-        )
-    if not (found := re.search(r'"home-assistant-url":\s*"([^"]+)"', text)):
-        sys.exit(
-            f'{settings} has no "home-assistant-url"; set it in double quotes, '
-            'such as "home-assistant-url": "http://homeassistant.local:8123"'
-        )
-    return found[1].rstrip("/")
-
-
-HA_URL = home_assistant_url(ROOT / "settings.js")
+        while data := read(65536):
+            write(data)
+    except OSError:
+        pass
+    for each in sockets:
+        with contextlib.suppress(OSError):  # already closed
+            each.shutdown(socket.SHUT_RDWR)
 
 
 def clean_path(path):
@@ -55,7 +78,9 @@ class Handler(SimpleHTTPRequestHandler):
     favourites_lock = threading.Lock()  # held while asking, so only one request does
 
     def do_GET(self):
-        if self.path.startswith("/ha/api/"):
+        if self.path == "/ha/api/websocket":
+            self.websocket()
+        elif self.path.startswith("/ha/api/"):
             self.proxy()
         elif self.path == "/immich/memories":
             self.memories()
@@ -152,8 +177,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def proxy(self):
         request = urllib.request.Request(HA_URL + self.path.removeprefix("/ha"))
-        if token := self.headers["Authorization"]:
-            request.add_header("Authorization", token)
+        # Not sent on if Home Assistant redirects elsewhere.
+        request.add_unredirected_header("Authorization", f"Bearer {HA_ACCESS_TOKEN}")
         if reply := self.fetch("Home Assistant", request):
             self.reply(*reply)
 
@@ -174,6 +199,55 @@ class Handler(SimpleHTTPRequestHandler):
         unbundled = norm == "/settings.js" or norm.startswith(UNBUNDLED)
         self.directory = str(ROOT if unbundled else ROOT / "dist")
         return super().translate_path(path)
+
+    def websocket(self):
+        """Joins the browser to Home Assistant's WebSocket, already signed in."""
+        # Browsers let any site open a WebSocket here, so accept only the dashboard's own.
+        origin = urllib.parse.urlsplit(self.headers["Origin"] or "").netloc
+        if not origin or origin != self.headers["Host"]:
+            self.send_error(403, "Not the dashboard's own page")
+            return
+        url = urllib.parse.urlsplit(HA_URL)
+        secure = url.scheme == "https"
+        connect = http.client.HTTPSConnection if secure else http.client.HTTPConnection
+        names = ("Connection", "Upgrade", "Sec-WebSocket-Extensions")
+        with contextlib.closing(connect(url.netloc, timeout=20)) as upstream:
+            try:
+                asked = (*names, "Sec-WebSocket-Key", "Sec-WebSocket-Version")
+                headers = {
+                    name: self.headers[name] for name in asked if self.headers[name]
+                }
+                upstream.request("GET", f"{url.path}/api/websocket", headers=headers)
+                response = upstream.getresponse()
+                if response.status != 101:
+                    self.reply(
+                        response.status,
+                        response.headers["Content-Type"],
+                        response.read(),
+                    )
+                    return
+                # Ahead of anything from the browser. Home Assistant's replies pass through unchanged.
+                upstream.sock.sendall(auth_frame())
+            except (OSError, http.client.HTTPException):
+                self.send_error(502, "Home Assistant unreachable")
+                return
+            self.protocol_version = "HTTP/1.1"  # browsers refuse to upgrade from 1.0
+            self.send_response(101)
+            for name in (*names, "Sec-WebSocket-Accept"):
+                if value := response.headers[name]:
+                    self.send_header(name, value)
+            self.end_headers()
+            # The dashboard pings every 30 seconds, so a quiet connection is a lost one.
+            sockets = (self.connection, upstream.sock)
+            for each in sockets:
+                each.settimeout(90)
+            # response.fp may already hold Home Assistant's first messages.
+            replies = threading.Thread(
+                target=relay, args=(response.fp.read1, self.wfile.write, sockets)
+            )
+            replies.start()
+            relay(self.rfile.read1, upstream.sock.sendall, sockets)
+            replies.join()
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ class FakeWebSocket {
     this.sent.push(JSON.parse(text));
   }
 }
+globalThis.location = new URL("https://dashboard.example/?theme=dark");
 globalThis.WebSocket = FakeWebSocket;
 
 let client;
@@ -31,9 +32,7 @@ let ws;
 
 beforeEach(() => {
   mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
-  client = new HAClient({ ha: { url: "https://ha.example/", token: "secret", restBase: "/ha" } }, [
-    "sensor.a",
-  ]);
+  client = new HAClient({ ha: { url: "https://ha.example/", proxy: "/ha" } }, ["sensor.a"]);
   client.connect();
   ws = client.ws;
 });
@@ -44,13 +43,13 @@ afterEach(() => mock.timers.reset());
 const answer = (result) =>
   ws.receive({ id: ws.sent.at(-1).id, type: "result", success: true, result });
 
-test("connecting authenticates, then subscribes to the entities", () => {
-  assert.equal(ws.url, "wss://ha.example/api/websocket");
+test("connecting leaves signing in to the proxy, then subscribes to the entities", () => {
+  assert.equal(ws.url, "wss://dashboard.example/ha/api/websocket");
   ws.receive({ type: "auth_required" });
-  assert.deepEqual(ws.sent, [{ type: "auth", access_token: "secret" }]);
+  assert.deepEqual(ws.sent, []);
   ws.receive({ type: "auth_ok" });
   assert.equal(client.status, "connected");
-  assert.deepEqual(ws.sent[1], { id: 1, type: "subscribe_entities", entity_ids: ["sensor.a"] });
+  assert.deepEqual(ws.sent[0], { id: 1, type: "subscribe_entities", entity_ids: ["sensor.a"] });
 });
 
 test("a rejected token is not retried", () => {
@@ -126,8 +125,7 @@ test("history keeps numeric readings, in milliseconds", async () => {
 });
 
 test("calendars are read through the proxy, and one failing leaves the others", async (t) => {
-  t.mock.method(globalThis, "fetch", async (url, { headers }) => {
-    assert.equal(headers.Authorization, "Bearer secret");
+  t.mock.method(globalThis, "fetch", async (url) => {
     if (!url.startsWith("/ha/api/calendars/calendar.good?")) return { ok: false };
     return {
       ok: true,

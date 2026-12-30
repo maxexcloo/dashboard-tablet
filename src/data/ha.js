@@ -1,4 +1,4 @@
-// Home Assistant WebSocket client.
+// Home Assistant WebSocket client. serve.py's proxy signs in, so auth_required needs no answer here.
 // Provider interface (shared with MockProvider):
 //   connect(), on("state"|"status", cb), getState(id), callService(domain, service, data),
 //   fetchHistory(id, start) -> [{t, v}], fetchStateHistory(ids, start) -> { id: [{t, s}] }, fetchCalendarEvents(ids, start, end) -> [{summary, start, end, calendar}],
@@ -10,9 +10,7 @@ const toIso = (sec) => (sec == null ? null : new Date(sec * 1000).toISOString())
 export class HAClient {
   constructor({ ha }, entityIds) {
     this.url = ha.url.replace(/\/$/, "");
-    this.token = ha.token;
-    // serve.py's same-origin proxy for REST calls, avoiding CORS setup in Home Assistant.
-    this.restBase = ha.restBase ?? this.url;
+    this.proxy = ha.proxy;
     this.entityIds = entityIds;
     this.states = new Map();
     this.listeners = { state: new Set(), status: new Set() };
@@ -34,7 +32,9 @@ export class HAClient {
   connect() {
     clearTimeout(this.reconnectTimer);
     this._setStatus("connecting");
-    const ws = new WebSocket(this.url.replace(/^http/, "ws") + "/api/websocket");
+    const ws = new WebSocket(
+      `${location.origin.replace(/^http/, "ws")}${this.proxy}/api/websocket`,
+    );
     this.ws = ws;
     ws.onmessage = (e) => this._onMessage(JSON.parse(e.data));
     ws.onerror = () => ws.close();
@@ -110,15 +110,13 @@ export class HAClient {
     );
   }
 
-  // REST endpoint; goes through restBase (serve.py's /ha proxy) so HA needs no CORS setup.
+  // REST endpoint, through serve.py's proxy.
   async fetchCalendarEvents(ids, start, end) {
     const q = `start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`;
     const lists = await Promise.all(
       ids.map(async (id) => {
         try {
-          const r = await fetch(`${this.restBase}/api/calendars/${id}?${q}`, {
-            headers: { Authorization: `Bearer ${this.token}` },
-          });
+          const r = await fetch(`${this.proxy}/api/calendars/${id}?${q}`);
           if (!r.ok) return [];
           const events = await r.json();
           return events.map((e) => ({
@@ -189,9 +187,6 @@ export class HAClient {
 
   _onMessage(msg) {
     switch (msg.type) {
-      case "auth_required":
-        this.ws.send(JSON.stringify({ type: "auth", access_token: this.token }));
-        break;
       case "auth_ok":
         this.backoff = 1000;
         this._setStatus("connected");

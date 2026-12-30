@@ -9,10 +9,11 @@ A Home Assistant wall dashboard. Home Assistant itself is managed elsewhere.
 - Do not change how the dashboard looks unless asked.
 - This repository is public: keep names, places, entity IDs, addresses and photos
   in the ignored files copied from `example/`, and update `example/` with them.
-- Each setting in `settings.js` is a 1Password field of the same name in Kubelab,
-  except `home-assistant-access-token` (`provider-home-assistant-access-token`);
-  the Immich key is `provider-immich-api-key`. Add, rename or
-  remove a setting in `example/`, Kubelab and 1Password together.
+- Each setting in `settings.js` is a 1Password field of the same name in Kubelab.
+  Add, rename or remove a setting in `example/`, Kubelab and 1Password together.
+- Credentials reach only `serve.py`, through its environment, never `settings.js`
+  or the browser: `HA_ACCESS_TOKEN` is `provider-home-assistant-access-token` in
+  1Password and `IMMICH_API_KEY` is `provider-immich-api-key`.
 - Keep it a static page, with Vite its only package and no Vite configuration.
 - `settings.js`, `people/` and `memories/` are mounted or copied beside `serve.py`
   at runtime; never import them into the bundle.
