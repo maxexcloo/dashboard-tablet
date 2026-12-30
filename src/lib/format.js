@@ -5,7 +5,12 @@ import { C } from "./config.js";
 export const MIN = 60000;
 export const HOUR = 60 * MIN;
 export const DAY = 24 * HOUR;
-export const startOfDay = () => new Date().setHours(0, 0, 0, 0);
+// Midnight today, or that many days on. Days aren't always 24 hours: daylight saving makes one 23 and another 25.
+export const startOfDay = (days = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.setHours(0, 0, 0, 0);
+};
 export const homeTz = C.cities[0]?.tz;
 
 export function timeParts(date, tz, seconds = false) {

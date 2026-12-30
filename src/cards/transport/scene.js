@@ -220,7 +220,7 @@ function build(el, routes) {
         const fromLeft = route.heading === "right";
         const v = Object.assign(document.createElement("div"), {
           className: "tr-vehicle",
-          innerHTML: vehicleSvg(ferry ? "ferry" : "train", 3),
+          innerHTML: vehicleSvg(ferry ? "ferry" : "train"),
         });
         line.append(v);
         v.style.transition = "none";

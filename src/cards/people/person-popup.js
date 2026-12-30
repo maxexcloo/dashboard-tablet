@@ -7,7 +7,7 @@ import { ago, duration, shortTime } from "../../lib/format.js";
 import { icon } from "../../lib/icons.js";
 import { openModal } from "../../lib/popup.js";
 import { openMap } from "./map-popup.js";
-import { calInfo, calPeople, events, personEvents } from "./plans.js";
+import { calInfo, calPeople, personEvents } from "./plans.js";
 import { avatar, placeOf, seenOf, zoneOf } from "./whereabouts.js";
 
 function eventRow(e, i) {
@@ -45,7 +45,7 @@ export function openPerson(i) {
       </div>
       ${full ? `<div class="tile desc">${icon("mapPin", 16)} ${esc(full)}</div>` : ""}
       <div class="sub">${esc(p.name)}'s day</div>
-      <div class="schedule">${mine.map((e) => eventRow(e, events.indexOf(e))).join("") || `<div class="empty">Nothing on the Calendar Today</div>`}</div>
+      <div class="schedule">${mine.map(eventRow).join("") || `<div class="empty">Nothing on the Calendar Today</div>`}</div>
     </div>`,
     {
       size: "md",
@@ -53,7 +53,7 @@ export function openPerson(i) {
         body.addEventListener("click", (ev) => {
           if (ev.target.closest("[data-act=map]")) return openMap(`p${i}`);
           const t = ev.target.closest(".ev");
-          if (t) openEvent(events[+t.dataset.i]);
+          if (t) openEvent(mine[+t.dataset.i]);
         }),
     },
   );

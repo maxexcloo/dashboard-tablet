@@ -560,78 +560,6 @@
   }
 }
 
-/* Time of day (a class on #transport): a wash of colour behind
-   each scene, clear at the top and deepening toward the grass or water. */
-#transport[class*="tod-"] .shared {
-  background: linear-gradient(to bottom, transparent, var(--wash) 92%);
-}
-#transport.tod-morning .shared.train {
-  --wash: rgba(214, 236, 190, 0.7);
-}
-#transport.tod-morning .shared.ferry {
-  --wash: rgba(205, 230, 246, 0.75);
-}
-#transport.tod-day .shared.train {
-  --wash: rgba(190, 225, 160, 0.75);
-}
-#transport.tod-day .shared.ferry {
-  --wash: rgba(176, 214, 242, 0.8);
-}
-#transport.tod-golden .shared.train {
-  --wash: rgba(249, 211, 160, 0.75);
-}
-#transport.tod-golden .shared.ferry {
-  --wash: rgba(247, 196, 168, 0.75);
-}
-#transport.tod-dusk .shared.train {
-  --wash: rgba(214, 190, 232, 0.75);
-}
-#transport.tod-dusk .shared.ferry {
-  --wash: rgba(196, 184, 236, 0.8);
-}
-#transport.tod-night .shared.train {
-  --wash: rgba(70, 84, 132, 0.55);
-}
-#transport.tod-night .shared.ferry {
-  --wash: rgba(52, 72, 128, 0.6);
-}
-
-/* Full colour: the same washes, fully opaque and reaching their full colour a little over halfway down
-   the scene, so the colour behind the grass and water is solid. */
-#transport.full[class*="tod-"] .shared {
-  background: linear-gradient(to bottom, transparent, var(--full) 58%);
-}
-#transport.full.tod-morning .shared.train {
-  --full: #cfe8b2;
-}
-#transport.full.tod-morning .shared.ferry {
-  --full: #c4e2f7;
-}
-#transport.full.tod-day .shared.train {
-  --full: #addb8c;
-}
-#transport.full.tod-day .shared.ferry {
-  --full: #96cbf0;
-}
-#transport.full.tod-golden .shared.train {
-  --full: #f7c88c;
-}
-#transport.full.tod-golden .shared.ferry {
-  --full: #f4b593;
-}
-#transport.full.tod-dusk .shared.train {
-  --full: #c9aee8;
-}
-#transport.full.tod-dusk .shared.ferry {
-  --full: #ab9fe9;
-}
-#transport.full.tod-night .shared.train {
-  --full: #3f4c82;
-}
-#transport.full.tod-night .shared.ferry {
-  --full: #2f4583;
-}
-
 /* Soft colour to the top: each half of the card is washed edge to edge, faint at its top and deepening to
    the full colour at the grass or water. */
 #transport.tall .mode {
@@ -662,9 +590,6 @@
 #transport.tall .mode + .mode::before {
   bottom: calc(-1 * var(--py));
 } /* down to the card's bottom edge */
-#transport.tall .shared {
-  background: none !important;
-}
 
 /* Soft colour to the top, by time of day: --top tints the upper part, --full the colour at the grass
    (train) or water (ferry). */

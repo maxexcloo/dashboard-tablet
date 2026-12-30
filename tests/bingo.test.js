@@ -11,6 +11,7 @@ import {
 } from "../src/cards/bingo/state.js";
 import { provider } from "../src/data/home.js";
 import { C } from "../src/lib/config.js";
+import { registerCard } from "../src/lib/redraw.js";
 
 const v = C.vacuum;
 const set = (id, state, attributes = {}) =>
@@ -43,6 +44,13 @@ test("the status sensor wins over the vacuum's own state", () => {
     [s.label, s.group, s.battery, s.mode, s.room],
     ["Cleaning", "clean", 85, "Vacuuming", "Kitchen"],
   );
+});
+
+test("a room sensor without a room counts as missing", () => {
+  for (const state of ["unknown", "unavailable", ""]) {
+    set(v.room, state);
+    assert.equal(vacState().room, v.defaultRoom);
+  }
 });
 
 test("an unknown status is shown as text, grouped by the vacuum's state", () => {
@@ -78,9 +86,13 @@ test("a command waits for the status to change, or 8 seconds", (t) => {
   settlePending({ raw: "cleaning" });
   assert.equal(vacPending, null);
 
+  // Ignored, with no update from Home Assistant: the card is redrawn, which lets go of the button.
+  registerCard("bingo", () => settlePending(vacState()));
+  t.after(() => registerCard("bingo", () => {}));
   sendToBingo("start");
-  t.mock.timers.tick(8001);
-  settlePending({ raw: "charging" });
+  t.mock.timers.tick(8000);
+  assert.equal(vacPending.svc, "start");
+  t.mock.timers.tick(100);
   assert.equal(vacPending, null);
 });
 
