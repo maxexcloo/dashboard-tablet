@@ -17,10 +17,19 @@ concurrency:
 jobs:
   check:
     name: Check
-    uses: maxexcloo/dotfiles/.github/workflows/reusable-check.yaml@main
-    with:
-      project-tools: true
-      tools: ruff
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set Up Shared Tools & Tasks
+        uses: maxexcloo/dotfiles/.github/actions/mise@main
+        with:
+          project-tools: true
+          tools: ruff
+      - name: Run Checks
+        run: mise run check
 
   build:
     name: Build
