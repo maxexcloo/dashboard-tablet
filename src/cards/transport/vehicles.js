@@ -97,15 +97,12 @@ const CAR = [
   "..k.k....k.k..",
 ];
 
-// Cars joined by couplers, so it reads as a whole train (two on the stubs; longer where there's room).
-const trainRows = (cars) =>
-  CAR.map((r, j) =>
-    Array(cars)
-      .fill(r)
-      .join(j === 4 ? "k" : "."),
-  );
-
-const TRAIN = trainRows(2);
+// Three cars joined by couplers, so it reads as a whole train.
+const TRAIN = CAR.map((r, j) =>
+  Array(3)
+    .fill(r)
+    .join(j === 4 ? "k" : "."),
+);
 
 // The train's windows (d) and body (s, S, y), and the ferry's windows (b), are tagged so they can change
 // after dark: windows lit, the train's body dimmed (see scene.css).
@@ -114,8 +111,8 @@ const TAG = { d: "win", s: "b-s", S: "b-S", y: "b-y", b: "win" };
 const px = (rows, y0 = 0) => pixelPaths(rows, PAL, y0, TAG);
 
 // The ferry bobs as a whole; the train's body rocks while its wheels (bottom row) stay on the rail.
-export function vehicleSvg(kind, cars = 2) {
-  const rows = kind === "ferry" ? FERRY : cars === 2 ? TRAIN : trainRows(cars);
+export function vehicleSvg(kind) {
+  const rows = kind === "ferry" ? FERRY : TRAIN;
   const art =
     kind === "ferry"
       ? `<g class="tr-bob">${px(rows)}</g>`
