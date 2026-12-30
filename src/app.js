@@ -113,7 +113,7 @@ function init() {
       refreshHolidays();
       refreshReminders();
       refreshForecasts();
-      refreshAirHistory(true);
+      refreshAirHistory();
     }
   });
 

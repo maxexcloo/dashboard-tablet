@@ -3,7 +3,7 @@
 import { num, provider } from "../../data/home.js";
 import { C } from "../../lib/config.js";
 import { $, esc, setHTML } from "../../lib/dom.js";
-import { DAY, MIN } from "../../lib/format.js";
+import { DAY } from "../../lib/format.js";
 import { airAxis, airChart } from "./air-chart.js";
 
 const level = (v, good, ok) => (v == null ? null : v <= good ? 0 : v <= ok ? 1 : 2);
@@ -32,7 +32,7 @@ export const AIR_WORD = {
 };
 
 export const AIR_INK = ["#3f9a43", "#c98a12", "#d63a26"];
-const airHist = {}; // co2 entity -> { at, pts: [{t, v}] }
+const airHist = {}; // co2 entity -> [{t, v}]
 
 export const airFace = (l, size) => {
   const mouth = [
@@ -48,19 +48,17 @@ export function airRoom(r) {
   const { v, lv, overall } = roomAir(r);
   const l = overall ?? 0;
   const cause = lv.co2 === l ? "co2" : lv.pm25 === l ? "pm25" : lv.voc === l ? "voc" : "co2";
-  return { r, v, l, cause, pts: airHist[r.co2]?.pts ?? [] };
+  return { r, v, l, cause, pts: airHist[r.co2] ?? [] };
 }
 
-export async function refreshAirHistory(force = false) {
-  const end = Date.now();
+export async function refreshAirHistory() {
   await Promise.all(
     C.airQuality
-      .filter((r) => r.co2 && (force || end - (airHist[r.co2]?.at ?? 0) >= 5 * MIN))
+      .filter((r) => r.co2)
       .map(async (r) => {
-        airHist[r.co2] = { at: end, pts: airHist[r.co2]?.pts ?? [] };
-        airHist[r.co2].pts = await provider
-          .fetchHistory(r.co2, new Date(end - DAY))
-          .catch(() => airHist[r.co2].pts);
+        airHist[r.co2] = await provider
+          .fetchHistory(r.co2, new Date(Date.now() - DAY))
+          .catch(() => airHist[r.co2]);
       }),
   );
   renderAir();
