@@ -42,7 +42,7 @@ status pill to list them.
   that person's page.
 - **Reminders:** see [Apple Reminders](ha/apple-reminders-setup.md).
 - **Tablet Screen:** [an automation](ha/dashboard-tablet-screen.yaml) turns it on
-  and off with the hallway.
+  and off with the room's presence sensor and lamp.
 - **Weather:** one weather entity per city.
 
 ## Deployment

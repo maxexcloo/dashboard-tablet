@@ -7,6 +7,7 @@ import os
 import posixpath
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -15,16 +16,32 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-HA_URL = re.search(
-    r'"home-assistant-url":\s*"([^"]+)"',
-    (ROOT / "settings.js").read_text(encoding="utf-8"),
-)[1].rstrip("/")
 IMMICH_API_KEY = os.environ.get("IMMICH_API_KEY")
 IMMICH_URL = os.environ.get("IMMICH_URL", "").rstrip("/")
 
 # Private or mounted files, served from beside this script; everything else is in dist/.
 UNBUNDLED = ("/memories/", "/people/")
 VERSION = str(time.time_ns()).encode()
+
+
+def home_assistant_url(settings):
+    """The address in settings.js, or exit saying what to fix."""
+    try:
+        text = settings.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        sys.exit(
+            f"Cannot read {settings}: {error}\n"
+            "Copy example/settings.js there and fill it in, or mount yours in the container."
+        )
+    if not (found := re.search(r'"home-assistant-url":\s*"([^"]+)"', text)):
+        sys.exit(
+            f'{settings} has no "home-assistant-url"; set it in double quotes, '
+            'such as "home-assistant-url": "http://homeassistant.local:8123"'
+        )
+    return found[1].rstrip("/")
+
+
+HA_URL = home_assistant_url(ROOT / "settings.js")
 
 
 def clean_path(path):
@@ -35,6 +52,7 @@ def clean_path(path):
 
 class Handler(SimpleHTTPRequestHandler):
     favourites = (0, b"")  # Immich's favourite photos, and when to ask again
+    favourites_lock = threading.Lock()  # held while asking, so only one request does
 
     def do_GET(self):
         if self.path.startswith("/ha/api/"):
@@ -73,24 +91,8 @@ class Handler(SimpleHTTPRequestHandler):
         with response:
             return response.status, response.headers["Content-Type"], response.read()
 
-    def immich(self, path, search=None):
-        """Immich's reply, as fetch() returns it."""
-        if not (IMMICH_API_KEY and IMMICH_URL):
-            self.send_error(503, "IMMICH_API_KEY and IMMICH_URL are not set")
-            return None
-        request = urllib.request.Request(
-            IMMICH_URL + path,
-            data=search and json.dumps(search).encode(),
-            headers={"Content-Type": "application/json", "x-api-key": IMMICH_API_KEY},
-        )
-        return self.fetch("Immich", request)
-
-    def memories(self):
-        """Every favourite photo as {file, date, caption}, asking Immich at most every five minutes."""
-        expires, body = Handler.favourites
-        if time.monotonic() < expires:
-            self.reply(200, "application/json", body)
-            return
+    def find_favourites(self):
+        """Asks Immich and caches its answer, with favourites_lock held; returns as fetch() does."""
         search = {
             "filter": {
                 "isFavorite": {"eq": True},
@@ -104,12 +106,10 @@ class Handler(SimpleHTTPRequestHandler):
         photos = []
         while True:
             if not (reply := self.immich("/api/search/metadata", search)):
-                return
-            status, content_type, body = reply
-            if status != 200:
-                self.reply(status, content_type, body)
-                return
-            found = json.loads(body)["assets"]
+                return None
+            if reply[0] != 200:
+                return reply
+            found = json.loads(reply[2])["assets"]
             photos += [
                 {
                     "file": f"/immich/photos/{photo['id']}",
@@ -124,7 +124,31 @@ class Handler(SimpleHTTPRequestHandler):
             search["cursor"] = cursor
         body = json.dumps(photos).encode()
         Handler.favourites = (time.monotonic() + 300, body)
-        self.reply(200, "application/json", body)
+        return 200, "application/json", body
+
+    def immich(self, path, search=None):
+        """Immich's reply, as fetch() returns it."""
+        if not (IMMICH_API_KEY and IMMICH_URL):
+            self.send_error(503, "IMMICH_API_KEY and IMMICH_URL are not set")
+            return None
+        request = urllib.request.Request(
+            IMMICH_URL + path,
+            data=search and json.dumps(search).encode(),
+            headers={"Content-Type": "application/json", "x-api-key": IMMICH_API_KEY},
+        )
+        return self.fetch("Immich", request)
+
+    def memories(self):
+        """Every favourite photo as {file, date, caption}, asking Immich at most every five minutes."""
+        with Handler.favourites_lock:
+            expires, body = Handler.favourites
+            if time.monotonic() < expires:
+                reply = 200, "application/json", body
+            else:
+                reply = self.find_favourites()
+        # Outside the lock, so a slow browser holds up nobody else.
+        if reply:
+            self.reply(*reply)
 
     def proxy(self):
         request = urllib.request.Request(HA_URL + self.path.removeprefix("/ha"))
