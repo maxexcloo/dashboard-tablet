@@ -27,11 +27,10 @@ export const C = {
   sampleUntilConnected: true,
 
   ha: {
+    // Where the browser loads camera and profile pictures from.
     url: S["home-assistant-url"],
-    // Without a token the dashboard shows demo data. Anyone who can load this page can read it.
-    token: S["home-assistant-access-token"],
-    // REST calls (calendars) go through serve.py's /ha proxy, so HA needs no CORS setup.
-    restBase: "/ha",
+    // The WebSocket and REST calls go through serve.py, which adds the access token.
+    proxy: "/ha",
   },
 
   // If Home Assistant is unreachable for this long, reload the page.

@@ -54,7 +54,8 @@ jobs:
           tags: home-dashboard
       - name: Smoke-Test Image
         run: |
-          docker run --cap-drop=ALL --detach --name smoke --publish 8080:8080 --read-only \
+          docker run --cap-drop=ALL --detach --env HA_ACCESS_TOKEN=smoke \
+            --env HA_URL=http://127.0.0.1:8123 --name smoke --publish 8080:8080 --read-only \
             --volume "$PWD/example/settings.js:/app/settings.js:ro" home-dashboard
           trap 'docker logs smoke; docker rm --force smoke' EXIT
           for _ in {1..30}; do
