@@ -2,7 +2,7 @@
 
 import { provider } from "../../data/home.js";
 import { C } from "../../lib/config.js";
-import { clock24, DAY, startOfDay } from "../../lib/format.js";
+import { clock24, startOfDay } from "../../lib/format.js";
 import { redraw } from "../../lib/redraw.js";
 
 export let events = [];
@@ -11,7 +11,7 @@ export const calInfo = Object.fromEntries(C.calendars.map((c) => [c.entity, c]))
 export async function refreshEvents() {
   // Today and tomorrow: tomorrow's first plans show at the bottom of each page.
   const start = new Date(startOfDay());
-  const end = new Date(+start + 2 * DAY);
+  const end = new Date(startOfDay(2));
   try {
     events = (
       await provider.fetchCalendarEvents(
@@ -27,34 +27,37 @@ export async function refreshEvents() {
 // Events from calendars tagged with this person (see `person` in config calendars).
 export const calPeople = (info) => [].concat(info?.person ?? []);
 
-const onDay = (e, day) => e.start < day + DAY && e.end > day;
+// `day` is 0 for today, 1 for tomorrow.
+const onDay = (e, day) => e.start < startOfDay(day + 1) && e.end > startOfDay(day);
 const plansOf = (p, day) =>
   events.filter((e) => calPeople(calInfo[e.calendar]).includes(p.name) && onDay(e, day));
 
 // Timed plans go in the hour rows; all-day ones (a festival, a trip) sit on the date heading.
-export const personEvents = (p, day = startOfDay()) => plansOf(p, day).filter((e) => !e.allDay);
+export const personEvents = (p, day = 0) => plansOf(p, day).filter((e) => !e.allDay);
 
-export const allDayOf = (p, day = startOfDay()) => plansOf(p, day).filter((e) => e.allDay);
+export const allDayOf = (p, day = 0) => plansOf(p, day).filter((e) => e.allDay);
 export const sharedFor = (e, p) => (calInfo[e.calendar]?.tag ?? p.name) !== p.name;
 export const whenOf = (e) => (e.allDay ? "All Day" : clock24(e.start));
+
+// Where a time falls on today's page, as the clock reads: 0 before today, 24 after it.
+export const dayHour = (t) => {
+  const d = new Date(t);
+  return d < startOfDay() ? 0 : d >= startOfDay(1) ? 24 : d.getHours() + d.getMinutes() / 60;
+};
 
 // The day as blocks running down, 9am to 10pm (wider when something falls outside),
 // the same scale for both so the columns line up.
 export function dayRange() {
   const all = C.people.flatMap((p) => personEvents(p));
-  const h = (t) => new Date(t).getHours() + new Date(t).getMinutes() / 60;
-  const from = Math.min(9, ...all.map((e) => Math.floor(h(Math.max(e.start, startOfDay())))));
-  const to = Math.max(
-    22,
-    ...all.map((e) => Math.ceil(e.end >= startOfDay() + DAY ? 24 : h(e.end))),
-  );
+  const from = Math.min(9, ...all.map((e) => Math.floor(dayHour(e.start))));
+  const to = Math.max(22, ...all.map((e) => Math.ceil(dayHour(e.end))));
   return [from, to];
 }
 
-export const tomorrowOf = (p) => {
-  const day = startOfDay() + DAY;
-  return [...allDayOf(p, day), ...personEvents(p, day).filter((e) => e.start >= day)];
-};
+export const tomorrowOf = (p) => [
+  ...allDayOf(p, 1),
+  ...personEvents(p, 1).filter((e) => e.start >= startOfDay(1)),
+];
 
 // Nothing left today: the rest of the page is free for tomorrow.
 export const dayDone = (p) => !personEvents(p).some((e) => e.end > Date.now());

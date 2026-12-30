@@ -3,7 +3,7 @@
 
 import { provider } from "../../data/home.js";
 import { params } from "../../lib/config.js";
-import { DAY, startOfDay } from "../../lib/format.js";
+import { startOfDay } from "../../lib/format.js";
 import { redraw } from "../../lib/redraw.js";
 
 const PRETEND_HOLIDAY = params.get("holiday");
@@ -11,9 +11,8 @@ let holidays = [];
 
 export async function refreshHolidays() {
   // Tomorrow too, so the date is right from midnight.
-  const start = startOfDay();
   try {
-    holidays = await provider.fetchHolidays(new Date(start), new Date(start + 2 * DAY));
+    holidays = await provider.fetchHolidays(new Date(startOfDay()), new Date(startOfDay(2)));
     redraw("people");
   } catch {}
 }

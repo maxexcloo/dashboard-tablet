@@ -5,12 +5,13 @@
 // an hour has a dashed arrow down to when it ends.
 
 import { esc } from "../../lib/dom.js";
-import { HOUR, inTime, startOfDay } from "../../lib/format.js";
+import { HOUR, inTime } from "../../lib/format.js";
 import { LINE_ICON } from "./icons.js";
 import {
   allDayOf,
   calInfo,
   dayDone,
+  dayHour,
   personEvents,
   sharedFor,
   tomorrowOf,
@@ -19,13 +20,12 @@ import {
 
 export function personDay(p, [from, to]) {
   const now = Date.now();
-  const hr = (t) => (t - startOfDay()) / HOUR;
   const y = (h) =>
     `${(((Math.min(Math.max(h, from), to) - from) / (to - from)) * 100).toFixed(2)}%`;
   const rows = [];
   for (let h = from; h < to; h++)
     rows.push(
-      `<span class="jd-hr${startOfDay() + (h + 1) * HOUR <= now ? " past" : ""}" style="top:${y(h)}">${h}:00</span>`,
+      `<span class="jd-hr${h + 1 <= dayHour(now) ? " past" : ""}" style="top:${y(h)}">${h}:00</span>`,
     );
   let last = from - 1;
   const items = personEvents(p).map((e) => {
@@ -34,12 +34,12 @@ export function personDay(p, [from, to]) {
     // A shared calendar (a tag other than this person's name, like "Together") gets a heart.
     const shared = info.tag && info.tag !== p.name;
     // Each thing on the row its hour starts on, or the next free row when two start in the same hour.
-    const row = Math.max(Math.floor(hr(e.start)), last + 1);
+    const row = Math.max(Math.floor(dayHour(e.start)), last + 1);
     last = row;
     const status = kind === "done" ? "Done" : kind === "now" ? "Now" : inTime(e.start - now);
     const len =
-      hr(e.end) - hr(e.start) > 1
-        ? `<i class="jd-len c-${info.color ?? p.color}${kind === "done" ? " done" : ""}" style="top:${y(hr(e.start))};--len:calc(${y(hr(e.end))} - ${y(hr(e.start))})"></i>`
+      e.end - e.start > HOUR
+        ? `<i class="jd-len c-${info.color ?? p.color}${kind === "done" ? " done" : ""}" style="top:${y(dayHour(e.start))};--len:calc(${y(dayHour(e.end))} - ${y(dayHour(e.start))})"></i>`
         : "";
     return `${len}<span class="jd-ev ${kind} c-${info.color ?? p.color}" style="top:${y(row)}"><span class="n">${esc(e.summary)}</span>${shared ? LINE_ICON.heart : ""}<b class="st">${status}</b></span>`;
   });
