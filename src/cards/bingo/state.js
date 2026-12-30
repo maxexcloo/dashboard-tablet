@@ -50,6 +50,7 @@ export function vacState() {
     ent?.state === "cleaning" ? "clean" : "rest",
   ];
   const mop = st(v.mopMode)?.state;
+  const room = st(v.room)?.state;
   const mode = mop == null ? "Cleaning" : mop === "off" ? "Vacuuming" : "Vacuuming & mopping";
   return {
     raw,
@@ -57,7 +58,7 @@ export function vacState() {
     group,
     mode,
     mop,
-    room: st(v.room)?.state || v.defaultRoom,
+    room: room && room !== "unknown" && room !== "unavailable" ? room : v.defaultRoom,
     battery: num(v.battery) ?? ent?.attributes?.battery_level ?? null,
     progress: num(v.progress),
     area: num(v.cleanArea),

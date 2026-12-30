@@ -46,6 +46,13 @@ test("the status sensor wins over the vacuum's own state", () => {
   );
 });
 
+test("a room sensor without a room counts as missing", () => {
+  for (const state of ["unknown", "unavailable", ""]) {
+    set(v.room, state);
+    assert.equal(vacState().room, v.defaultRoom);
+  }
+});
+
 test("an unknown status is shown as text, grouped by the vacuum's state", () => {
   set(v.entity, "cleaning");
   set(v.status, "new_status");
