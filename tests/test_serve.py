@@ -42,10 +42,14 @@ class Upstream(BaseHTTPRequestHandler):
         if self.headers["Upgrade"]:
             self.websocket()
             return
+        if self.path == "/api/garbled":
+            self.wfile.write(b"nonsense\r\n\r\n")
+            return
         body = b'{"from": "upstream"}'
         self.send_response(404 if self.path == "/api/missing" else 200)
         self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
+        missing = 1 if self.path == "/api/truncated" else 0
+        self.send_header("Content-Length", str(len(body) + missing))
         self.end_headers()
         self.wfile.write(body)
 
@@ -180,6 +184,11 @@ class ServeTest(unittest.TestCase):
         response, body = self.get("/ha/api/missing")
         self.assertEqual((response.status, body), (404, b'{"from": "upstream"}'))
 
+    def test_proxy_broken_replies(self):
+        for path in ("/ha/api/garbled", "/ha/api/truncated"):
+            with self.subTest(path):
+                self.assertEqual(self.get(path)[0].status, 502)
+
     def test_proxy_covers_only_the_api(self):
         self.assertEqual(self.get("/ha/auth/token")[0].status, 404)
         self.assertEqual(received, [])
@@ -279,6 +288,19 @@ class ServeTest(unittest.TestCase):
         self.assertEqual((response.status, body), (401, b"denied"))
         response, body = self.get("/immich/memories")
         self.assertEqual((response.status, body), (200, b"[]"))
+
+    def test_malformed_memories(self):
+        bodies = (
+            b"<html>",
+            b"[]",
+            b"{}",
+            b'{"assets": {"items": ["a"], "nextCursor": null}}',
+            b'{"assets": {"items": [{"id": "a"}], "nextCursor": null}}',
+        )
+        self.favourites([(200, "application/json", body) for body in bodies])
+        for body in bodies:
+            with self.subTest(body):
+                self.assertEqual(self.get("/immich/memories")[0].status, 502)
 
     def test_malformed_request(self):
         address = ("127.0.0.1", self.server.server_port)

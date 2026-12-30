@@ -107,14 +107,16 @@ class Handler(SimpleHTTPRequestHandler):
     def fetch(self, name, request):
         """The upstream's (status, content type, body), or None once an error has been sent."""
         try:
-            response = urllib.request.urlopen(request, timeout=20)
-        except urllib.error.HTTPError as error:
-            response = error
-        except OSError:
+            try:
+                response = urllib.request.urlopen(request, timeout=20)
+            except urllib.error.HTTPError as error:
+                response = error
+            with response:
+                content_type = response.headers["Content-Type"]
+                return response.status, content_type, response.read()
+        except (OSError, http.client.HTTPException):
             self.send_error(502, f"{name} unreachable")
             return None
-        with response:
-            return response.status, response.headers["Content-Type"], response.read()
 
     def find_favourites(self):
         """Asks Immich and caches its answer, with favourites_lock held; returns as fetch() does."""
@@ -134,17 +136,24 @@ class Handler(SimpleHTTPRequestHandler):
                 return None
             if reply[0] != 200:
                 return reply
-            found = json.loads(reply[2])["assets"]
-            photos += [
-                {
-                    "file": f"/immich/photos/{photo['id']}",
-                    "date": photo["localDateTime"][:10],
-                    "caption": (exif := photo.get("exifInfo") or {}).get("description")
-                    or exif.get("city"),
-                }
-                for photo in found["items"]
-            ]
-            if not (cursor := found["nextCursor"]):
+            try:
+                found = json.loads(reply[2])["assets"]
+                photos += [
+                    {
+                        "file": f"/immich/photos/{photo['id']}",
+                        "date": photo["localDateTime"][:10],
+                        "caption": (exif := photo.get("exifInfo") or {}).get(
+                            "description"
+                        )
+                        or exif.get("city"),
+                    }
+                    for photo in found["items"]
+                ]
+                cursor = found["nextCursor"]
+            except (AttributeError, KeyError, TypeError, ValueError):
+                self.send_error(502, "Immich sent a malformed reply")
+                return None
+            if not cursor:
                 break
             search["cursor"] = cursor
         body = json.dumps(photos).encode()
