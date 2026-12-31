@@ -22,6 +22,7 @@ const COL45 = {
   dock: "#8a6a10",
   need: "#c76a10",
   stuck: "#c76a10",
+  offline: "#c76a10",
   wash: "#3a8bc0",
   dry: "#3a8bc0",
   bin: "#8a6a10",
@@ -40,6 +41,7 @@ const MAPK = {
   vac: "vac",
   mop: "mop",
   stuck: "stuck",
+  offline: "offline",
   pause: "stuck",
   wash: "wash",
   recharge: "recharge",
@@ -74,7 +76,7 @@ const roomState = (k, n) => {
   if (QUEUE.has(n.toLowerCase()) && !here) return "left";
   if (k === "vac" || k === "mop" || k === "stuck") return here ? "now" : "plain";
   if (k === "need" || k === "dirty") return MID ? (here ? "wait" : "plain") : "done";
-  if (k === "wash" || k === "recharge") return "plain";
+  if (k === "wash" || k === "recharge" || k === "offline") return "plain";
   return "done";
 };
 
@@ -242,6 +244,7 @@ const SAY53 = {
   need: "Out of water! Refill me?",
   dirty: "My dirty water's full!",
   stuck: "I'm stuck! Lift me out?",
+  offline: "I'm offline!",
 };
 
 function bubble53(w, h, text) {
@@ -410,6 +413,8 @@ function actor53(k) {
       dock53("clean", "#8a6a10", A53("opacity", "1;.3;1", 0.6), "#b8860b") + at(disc53(col) + dust)
     );
   }
+  // Nobody knows where it is or what it's doing: just Bingo by its dock, still.
+  if (k === "offline") return dock53() + at(disc53(col));
   if (k === "need")
     return dock53("empty", "#c76a10", A53("opacity", "1;.35;1", 2.4), "#c76a10") + at(disc53(col));
   if (k === "dirty")

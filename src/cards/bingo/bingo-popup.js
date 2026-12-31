@@ -58,7 +58,7 @@ export function renderVacDetail() {
   const [col] = VAC_GROUP[s.group];
   facts.innerHTML = `
     <div class="tile fact"><div class="sub">Status</div><b class="${col}" style="color:rgb(var(--c))">${esc(s.label)}</b><span>${esc(s.group === "clean" ? s.mode : "")}</span></div>
-    <div class="tile fact"><div class="sub">Room</div><b>${esc(s.room)}</b></div>
+    <div class="tile fact"><div class="sub">Room</div><b>${s.raw === "unavailable" ? "—" : esc(s.room)}</b></div>
     <div class="tile fact"><div class="sub">Battery</div><b>${s.battery != null ? Math.round(s.battery) + "%" : "—"}</b><div class="bar"><i style="width:${s.battery ?? 0}%"></i></div></div>
     <div class="tile fact"><div class="sub">Progress</div><b>${s.progress != null ? Math.round(s.progress) + "%" : "—"}</b><div class="bar"><i style="width:${s.progress ?? 0}%"></i></div></div>
     <div class="tile fact"><div class="sub">Cleaned</div><b>${s.area != null ? s.area.toFixed(1) + " m²" : "—"}</b><span>${s.time != null ? Math.round(s.time) + " min" : ""}</span></div>

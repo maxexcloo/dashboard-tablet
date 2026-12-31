@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import "./setup.js";
+import { drawBingoMap } from "../src/cards/bingo/map.js";
 import {
   sendToBingo,
   settlePending,
@@ -68,6 +69,19 @@ test("the buttons follow what Bingo is doing", () => {
   assert.match(buttons("pause"), /Resume/);
   assert.match(buttons("rest"), /data-svc="return_to_base" disabled/);
   assert.doesNotMatch(buttons("clean"), /disabled/);
+});
+
+test("offline, Bingo keeps still, says so and can't be told what to do", () => {
+  const draw = (k) => drawBingoMap(k, v.defaultRoom, false, 316, 231);
+  assert.match(draw("offline"), /I'm offline!/);
+  assert.doesNotMatch(draw("offline"), /stuck|<animate/);
+  assert.match(draw("stuck"), /I'm stuck! Lift me out\?/);
+  assert.match(draw("stuck"), /<animate/);
+
+  const disabled = () => vacButtons(vacState()).match(/ disabled>/g)?.length;
+  assert.equal(disabled(), 3);
+  set(v.status, "error");
+  assert.equal(disabled(), undefined);
 });
 
 test("a command waits for the status to change, or 8 seconds", (t) => {

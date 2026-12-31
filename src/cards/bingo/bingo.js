@@ -27,6 +27,7 @@ const BX_WORD = {
   need: ["Paused", "#c76a10"],
   dirty: ["Paused", "#c76a10"],
   stuck: ["Stuck", "#c76a10"],
+  offline: ["Offline", "#c76a10"],
   wash: ["Washing Mop", "#3a8bc0"],
   recharge: ["Recharging", "#8a6a10"],
   home: ["Heading Home", "#1f8a4c"],
@@ -63,7 +64,8 @@ function bxState(s) {
     err === "cleaning_tank_full_or_blocked" ||
     st(v.dirtyWaterBox)?.state === "on";
   let k;
-  if (s.group === "error") k = "stuck";
+  if (s.raw === "unavailable") k = "offline";
+  else if (s.group === "error") k = "stuck";
   else if (s.group === "return") k = "home";
   else if (s.group === "clean") k = mode === "vacuum" ? "vac" : mode === "mop" ? "mop" : "both";
   else if (s.raw === "washing_the_mop") k = "wash";
@@ -89,6 +91,7 @@ function bxLine(k, s) {
   if (k === "need") return "Waiting for Water";
   if (k === "dirty") return "Dirty Water Full";
   if (k === "stuck") return where ? `Stuck in the ${where}` : "Needs a Hand";
+  if (k === "offline") return "Not Responding";
   if (k === "pause") return where ? `Paused in the ${where}` : "Paused";
   if (k === "wash") return "Washing Its Mop";
   if (k === "recharge") return "Back Out When It's Charged";
@@ -135,8 +138,9 @@ function bingoCard(s) {
       ? key(" go", "start", "play", "Resume") + key("", "locate", "bell", "Beep")
       : k === "pause" || (mid && (k === "need" || k === "dirty"))
         ? key(" go", "start", "play", "Resume") + key("", "return_to_base", "home", "Stop")
-        : onDock
-          ? key(" go", "start", "play", "Start") + key("", null, "map", "Map")
+        : onDock || k === "offline"
+          ? key(" go", "start", "play", "Start", k === "offline" ? " disabled" : "") +
+            key("", null, "map", "Map")
           : key(" hold", "pause", "pause", "Pause") +
             key("", "return_to_base", "home", "Dock", k === "home" ? " disabled" : "");
   return `${head}
