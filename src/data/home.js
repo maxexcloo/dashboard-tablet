@@ -42,6 +42,9 @@ export const provider = useMock
     ? new SampleUntilConnected(new HAClient(C, liveEntityIds()), new MockProvider(C))
     : new HAClient(C, liveEntityIds());
 
+// Whether the demo data is showing, by choice or until Home Assistant first connects.
+export const isDemo = () => useMock || !!provider.usingSample;
+
 export const st = (id) => (id ? provider.getState(id) : null);
 
 export const num = (id) => {

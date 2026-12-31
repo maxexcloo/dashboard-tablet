@@ -1,6 +1,7 @@
 // The air quality card.
 
 import { num, provider } from "../../data/home.js";
+import { latest, refresh } from "../../data/refresh.js";
 import { C } from "../../lib/config.js";
 import { $, esc, setHTML } from "../../lib/dom.js";
 import { DAY } from "../../lib/format.js";
@@ -32,7 +33,6 @@ export const AIR_WORD = {
 };
 
 export const AIR_INK = ["#3f9a43", "#c98a12", "#d63a26"];
-const airHist = {}; // co2 entity -> [{t, v}]
 
 export const airFace = (l, size) => {
   const mouth = [
@@ -48,18 +48,14 @@ export function airRoom(r) {
   const { v, lv, overall } = roomAir(r);
   const l = overall ?? 0;
   const cause = lv.co2 === l ? "co2" : lv.pm25 === l ? "pm25" : lv.voc === l ? "voc" : "co2";
-  return { r, v, l, cause, pts: airHist[r.co2] ?? [] };
+  return { r, v, l, cause, pts: latest(r.co2) ?? [] };
 }
 
 export async function refreshAirHistory() {
   await Promise.all(
     C.airQuality
       .filter((r) => r.co2)
-      .map(async (r) => {
-        airHist[r.co2] = await provider
-          .fetchHistory(r.co2, new Date(Date.now() - DAY))
-          .catch(() => airHist[r.co2]);
-      }),
+      .map((r) => refresh(r.co2, () => provider.fetchHistory(r.co2, new Date(Date.now() - DAY)))),
   );
   renderAir();
 }

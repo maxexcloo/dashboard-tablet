@@ -5,10 +5,12 @@ import { $, buzz } from "./dom.js";
 import { icon } from "./icons.js";
 
 let modalCleanup = null;
+let closing; // empties the popup once it has slid away
 
 export function openModal(title, html, { size = "lg", onOpen } = {}) {
   modalCleanup?.();
   modalCleanup = null;
+  clearTimeout(closing);
   const m = $("#modal");
   $("#modal-title").textContent = title;
   // Fresh body element each time, so tap handlers from the previous view don't linger.
@@ -30,8 +32,7 @@ export function closeModal() {
   modalCleanup = null;
   m.classList.remove("open");
   m.querySelector(".modal-box").style.transform = "";
-  setTimeout(() => {
-    if (m.classList.contains("open")) return;
+  closing = setTimeout(() => {
     $("#modal-body")
       .querySelectorAll("img")
       .forEach((img) => img.removeAttribute("src")); // stops streams

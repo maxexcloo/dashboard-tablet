@@ -1,8 +1,10 @@
 // The connection button in the top bar, and its popup.
 
 import { collectEntityIds, provider, st, useMock } from "../data/home.js";
+import { failedRefreshes } from "../data/refresh.js";
 import { C } from "../lib/config.js";
 import { $, esc } from "../lib/dom.js";
+import { ago } from "../lib/format.js";
 import { icon } from "../lib/icons.js";
 import { closeModal, openModal } from "../lib/popup.js";
 import { toast } from "../lib/toast.js";
@@ -33,6 +35,18 @@ export function renderStatus(status) {
   }
 }
 
+// What didn't refresh last time, so the cards still show what they had before.
+export function refreshReport() {
+  const failed = failedRefreshes();
+  if (!failed.length) return "";
+  const lines = failed.map(({ name, reason, at }) =>
+    esc(
+      `${name}: ${reason} · ${at ? `Last Updated ${ago(new Date(at).toISOString())}` : "Not Loaded Yet"}`,
+    ),
+  );
+  return `<div class="sub">Not Refreshing</div><div class="tile missing">${lines.join("<br>")}</div>`;
+}
+
 export function openConnection() {
   const ids = [...collectEntityIds(C)].filter((id) => !id.startsWith("calendar."));
   const missing = ids.filter((id) => !st(id));
@@ -41,11 +55,12 @@ export function openConnection() {
     "Connection",
     `<div class="detail">
       <div class="facts">
-        <div class="tile fact"><div class="sub">Source</div><b>${useMock ? "Demo Data" : provider.status === "sample" ? "Sample Data" : "Home Assistant"}</b><span>${esc(useMock ? "Chosen by ?mock in the address" : provider.status === "sample" ? `Waiting for ${C.ha.url}` : C.ha.url)}</span></div>
+        <div class="tile fact"><div class="sub">Source</div><b>${useMock ? "Demo Data" : provider.usingSample ? "Sample Data" : "Home Assistant"}</b><span>${esc(useMock ? "Chosen by ?mock in the address" : provider.usingSample ? `Waiting for ${C.ha.url}` : C.ha.url)}</span></div>
         <div class="tile fact"><div class="sub">Status</div><b>${label}</b><span>${new Date().toLocaleTimeString()}</span></div>
         <div class="tile fact"><div class="sub">Entities Found</div><b>${ids.length - missing.length} / ${ids.length}</b><span>${missing.length ? "Some IDs need updating" : "All configured entities present"}</span></div>
       </div>
       ${missing.length ? `<div class="sub">Not Found in Home Assistant</div><div class="tile missing">${missing.map(esc).join("<br>")}</div>` : ""}
+      ${refreshReport()}
       <div class="row-actions">
         ${useMock ? "" : `<button class="tile action primary" data-act="reconnect">${icon("refresh", 16)}Reconnect Now</button>`}
         <button class="tile action" data-act="reload">${icon("refresh", 16)}Reload Dashboard</button>

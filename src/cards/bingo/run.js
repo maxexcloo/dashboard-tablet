@@ -8,6 +8,7 @@
 // share of the run's expected length for each room on the plan.
 
 import { provider } from "../../data/home.js";
+import { noteRefresh } from "../../data/refresh.js";
 import { C } from "../../lib/config.js";
 import { $ } from "../../lib/dom.js";
 import { HOUR, MIN } from "../../lib/format.js";
@@ -25,10 +26,15 @@ export async function refreshBxHist() {
   if (!provider.fetchStateHistory || (bxHist.key === key && Date.now() - bxHist.at < MIN)) return;
   bxHist.at = Date.now();
   bxHist.key = key;
-  const h = await provider
-    .fetchStateHistory([v.status, v.room], new Date(Date.now() - 48 * HOUR))
-    .catch(() => null);
-  if (!h) return;
+  let h;
+  try {
+    h = await provider.fetchStateHistory([v.status, v.room], new Date(Date.now() - 48 * HOUR));
+    noteRefresh(v.status);
+  } catch (error) {
+    noteRefresh(v.status, error);
+    bxHist.at = 0; // ask again the next time the card's drawn
+    return;
+  }
   const group = (x) => (VAC_STATUS[x] ?? [])[1];
   let start = null,
     end = null,

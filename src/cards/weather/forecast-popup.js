@@ -9,7 +9,7 @@ import { esc } from "../../lib/dom.js";
 import { round, timeParts, utcOffset, weekday } from "../../lib/format.js";
 import { openModal } from "../../lib/popup.js";
 import { drawSky, isDarkPhase } from "./city-sky.js";
-import { forecasts, windKmh, wx, wxView } from "./conditions.js";
+import { forecastOf, windKmh, wx, wxView } from "./conditions.js";
 import { pickScene, pxIcon } from "./pixel-weather.js";
 import { skySides } from "./weather.js";
 
@@ -29,14 +29,14 @@ export function openForecastPopup() {
       <span class="wx2-cond">${esc(state === "sunny" && dark ? label.replace("Sunny", "Clear") : label)}${a.humidity != null ? ` · ${round(+a.humidity)}%` : ""}${kmh != null ? ` · Wind ${round(kmh)} km/h` : ""}</span></div>`;
   });
   // Forecasts differ in length (Met.no's is 6 days), so show the days every city has.
-  const count = Math.min(7, ...cities.map((c) => forecasts[c.weather]?.length || 7));
-  const all = cities.flatMap((c) => (forecasts[c.weather] ?? []).slice(0, count));
+  const count = Math.min(7, ...cities.map((c) => forecastOf(c).length || 7));
+  const all = cities.flatMap((c) => forecastOf(c).slice(0, count));
   const lo = Math.min(...all.map((f) => f.templow ?? f.temperature));
   const hi = Math.max(...all.map((f) => f.temperature));
   const pos = (v) => ((v - lo) / Math.max(1, hi - lo)) * 100;
   const cols = cities.map((c) => {
     const a = st(c.weather)?.attributes ?? {};
-    const days = (forecasts[c.weather] ?? []).slice(0, count);
+    const days = forecastOf(c).slice(0, count);
     return `<div class="wx2-col"><span class="wx2-lbl">${esc(c.label)} · ${count} Days</span>${
       days
         .map((f, i) => {

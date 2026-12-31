@@ -74,11 +74,14 @@ def clean_path(path):
 
 
 class Handler(SimpleHTTPRequestHandler):
+    timeout = 90  # seconds, so a browser that has gone doesn't hold its thread for ever
     favourites = (0, b"")  # Immich's favourite photos, and when to ask again
     favourites_lock = threading.Lock()  # held while asking, so only one request does
 
     def do_GET(self):
-        if self.path == "/ha/api/websocket":
+        if not self.path.isascii() or "\0" in clean_path(self.path):
+            self.send_error(400, "Malformed address")
+        elif self.path == "/ha/api/websocket":
             self.websocket()
         elif self.path.startswith("/ha/api/"):
             self.proxy()
@@ -212,8 +215,11 @@ class Handler(SimpleHTTPRequestHandler):
     def websocket(self):
         """Joins the browser to Home Assistant's WebSocket, already signed in."""
         # Browsers let any site open a WebSocket here, so accept only the dashboard's own.
-        origin = urllib.parse.urlsplit(self.headers["Origin"] or "").netloc
-        if not origin or origin != self.headers["Host"]:
+        host = self.headers["Host"]
+        if not host or self.headers["Origin"] not in (
+            f"http://{host}",
+            f"https://{host}",
+        ):
             self.send_error(403, "Not the dashboard's own page")
             return
         url = urllib.parse.urlsplit(HA_URL)
@@ -248,8 +254,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             # The dashboard pings every 30 seconds, so a quiet connection is a lost one.
             sockets = (self.connection, upstream.sock)
-            for each in sockets:
-                each.settimeout(90)
+            upstream.sock.settimeout(self.timeout)
             # response.fp may already hold Home Assistant's first messages.
             replies = threading.Thread(
                 target=relay, args=(response.fp.read1, self.wfile.write, sockets)

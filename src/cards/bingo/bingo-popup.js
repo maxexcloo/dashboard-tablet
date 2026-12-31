@@ -2,7 +2,7 @@
 
 // Demo floor plan used when there's no Roborock map image (mock mode).
 
-import { provider, useMock } from "../../data/home.js";
+import { isDemo, provider } from "../../data/home.js";
 import { C } from "../../lib/config.js";
 import { $, buzz, esc } from "../../lib/dom.js";
 import { cap } from "../../lib/format.js";
@@ -73,7 +73,7 @@ export function renderVacDetail() {
     if (!img) mapEl.innerHTML = `<img alt="${esc(C.vacuum.name)} map">`;
     img = mapEl.querySelector("img");
     if (img.getAttribute("src") !== url) img.src = url;
-  } else if (useMock || provider.status === "sample") {
+  } else if (isDemo()) {
     if (!mapEl.querySelector(".floor")) mapEl.innerHTML = floorPlan(s);
     else {
       mapEl

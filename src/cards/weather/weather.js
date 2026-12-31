@@ -5,7 +5,7 @@ import { C } from "../../lib/config.js";
 import { $, esc, setHTML } from "../../lib/dom.js";
 import { round, utcOffset } from "../../lib/format.js";
 import { drawSky, isDarkPhase } from "./city-sky.js";
-import { forecasts, sceneNow, skyPhase, windKmh, wxView } from "./conditions.js";
+import { forecastOf, sceneNow, skyPhase, windKmh, wxView } from "./conditions.js";
 import { flipCard, setFlip } from "./flip-clock.js";
 
 const DEG = `<i class="deg"></i>`;
@@ -71,7 +71,7 @@ export function renderToday() {
       col = root.children[k + 1];
     const w = st(c.weather),
       a = w?.attributes ?? {},
-      today = forecasts[c.weather]?.[0];
+      today = forecastOf(c)[0];
     const ko = c.dateStyle === "ko-full";
     const part = (locale, opts) => now.toLocaleString(locale, { timeZone: c.tz, ...opts });
     // The time on the clock's two cards, with am or pm in the corner of the hour.

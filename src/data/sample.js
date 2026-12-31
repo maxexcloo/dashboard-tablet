@@ -1,6 +1,6 @@
 // Shows the demo data until Home Assistant connects for the first time, then hands over to the
 // live client for good. Same interface as HAClient (see ha.js); while the demo data is showing,
-// the status is "sample" so the header pill can say so.
+// the status is "sample" so the header pill can say so, unless Home Assistant has turned the token down.
 
 export class SampleUntilConnected {
   constructor(live, sample) {
@@ -22,7 +22,7 @@ export class SampleUntilConnected {
   }
 
   get status() {
-    return this.usingSample ? "sample" : this.live.status;
+    return this.usingSample && this.live.status !== "auth_failed" ? "sample" : this.live.status;
   }
 
   get src() {

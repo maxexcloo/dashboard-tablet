@@ -1,28 +1,28 @@
 // Everyone's calendar events, and the shape of each person's day.
 
 import { provider } from "../../data/home.js";
+import { latest, refresh } from "../../data/refresh.js";
 import { C } from "../../lib/config.js";
 import { clock24, startOfDay } from "../../lib/format.js";
 import { redraw } from "../../lib/redraw.js";
 
-let events = [];
+const calendars = C.calendars.map((c) => c.entity).filter(Boolean);
 export const calInfo = Object.fromEntries(C.calendars.map((c) => [c.entity, c]));
 
 export async function refreshEvents() {
   // Today and tomorrow: tomorrow's first plans show at the bottom of each page.
   const start = new Date(startOfDay());
   const end = new Date(startOfDay(2));
-  try {
-    events = (
-      await provider.fetchCalendarEvents(
-        C.calendars.map((c) => c.entity),
-        start,
-        end,
-      )
-    ).sort((a, b) => b.allDay - a.allDay || a.start - b.start);
-    redraw("people");
-  } catch {}
+  await Promise.all(
+    calendars.map((id) => refresh(id, () => provider.fetchCalendarEvents(id, start, end))),
+  );
+  redraw("people");
 }
+
+const allEvents = () =>
+  calendars
+    .flatMap((id) => latest(id) ?? [])
+    .sort((a, b) => b.allDay - a.allDay || a.start - b.start);
 
 // Events from calendars tagged with this person (see `person` in config calendars).
 export const calPeople = (info) => [].concat(info?.person ?? []);
@@ -30,7 +30,7 @@ export const calPeople = (info) => [].concat(info?.person ?? []);
 // `day` is 0 for today, 1 for tomorrow.
 const onDay = (e, day) => e.start < startOfDay(day + 1) && e.end > startOfDay(day);
 const plansOf = (p, day) =>
-  events.filter((e) => calPeople(calInfo[e.calendar]).includes(p.name) && onDay(e, day));
+  allEvents().filter((e) => calPeople(calInfo[e.calendar]).includes(p.name) && onDay(e, day));
 
 // Timed plans go in the hour rows; all-day ones (a festival, a trip) sit on the date heading.
 export const personEvents = (p, day = 0) => plansOf(p, day).filter((e) => !e.allDay);
