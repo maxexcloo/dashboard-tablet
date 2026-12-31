@@ -43,7 +43,7 @@ export function attachStream(img, entity, every = 3000, fitTile = false) {
     const w = fitTile
       ? Math.ceil(((img.parentElement?.clientWidth || 320) * (devicePixelRatio || 1)) / 160) * 160
       : 0;
-    next.src = `${url}${w ? `&width=${w}` : ""}&_=${Date.now()}`;
+    next.src = `${url}?${w ? `width=${w}&` : ""}_=${Date.now()}`;
   };
   tick();
   return true;

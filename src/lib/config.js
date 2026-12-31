@@ -27,9 +27,7 @@ export const C = {
   sampleUntilConnected: true,
 
   ha: {
-    // Where the browser loads camera and profile pictures from.
-    url: S["home-assistant-url"],
-    // The WebSocket and REST calls go through serve.py, which adds the access token.
+    // Everything from Home Assistant, pictures included, goes through serve.py, which adds the access token.
     proxy: "/ha",
   },
 

@@ -1,8 +1,5 @@
 // Copy to settings.js and fill in. settings.js is ignored by git.
 window.DASHBOARD_SETTINGS = {
-  // Home Assistant: the address the browser loads camera and profile pictures from
-  "home-assistant-url": "http://homeassistant.local:8123",
-
   // Home
   "home-suburb": "Central",
   "home-tagline": "Family Dashboard",
