@@ -20,6 +20,10 @@ const event = (summary, start, end, allDay = false) => ({
   calendar: entity,
 });
 
+// Only that person's calendar has anything in it.
+const mockCalendar = (t, events) =>
+  t.mock.method(provider, "fetchCalendarEvents", async (id) => (id === entity ? events : []));
+
 // The time of the row an event is written on.
 const rowOf = (html, summary, [from, to]) => {
   const top = html.match(
@@ -34,7 +38,7 @@ for (const [name, today, tomorrow, after, hours] of [
 ])
   test(`the calendar is right on the day daylight saving ${name}`, async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: new Date(`${today}T08:00:00`) });
-    const calendar = t.mock.method(provider, "fetchCalendarEvents", async () => [
+    const calendar = mockCalendar(t, [
       event("Festival", `${today}T00:00:00`, `${tomorrow}T00:00:00`, true),
       event("Brunch", `${today}T10:00:00`, `${today}T11:00:00`),
       event("Party", `${today}T21:00:00`, `${tomorrow}T01:00:00`),
@@ -70,9 +74,7 @@ for (const [name, today, tomorrow, after, hours] of [
 
 test("a plan that began yesterday starts at the top of today", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-04T08:00:00") });
-  t.mock.method(provider, "fetchCalendarEvents", async () => [
-    event("Party", "2026-10-03T22:00:00", "2026-10-04T01:00:00"),
-  ]);
+  mockCalendar(t, [event("Party", "2026-10-03T22:00:00", "2026-10-04T01:00:00")]);
   await refreshEvents();
   const range = dayRange();
   assert.deepEqual(range, [0, 22]);

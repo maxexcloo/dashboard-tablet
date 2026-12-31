@@ -28,7 +28,7 @@ the internet.
 
 Everything else, such as colours, cities and timings, is in
 [`src/lib/config.js`](src/lib/config.js). Missing entities show "—"; tap the
-status pill to list them.
+status pill to list them, along with any data that has stopped refreshing.
 
 ### Data Sources
 

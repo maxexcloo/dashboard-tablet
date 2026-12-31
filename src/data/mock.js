@@ -299,7 +299,7 @@ export class MockProvider {
     return [];
   }
 
-  async fetchCalendarEvents() {
+  async fetchCalendarEvents(entity) {
     // The first or second person's calendar, or the shared one.
     const [first, second] = this.config.people.map((p) => p.name);
     const cal = (who) =>
@@ -338,7 +338,8 @@ export class MockProvider {
           allDay: true,
           calendar: cal(null),
         },
-      );
+      )
+      .filter((e) => e.calendar === entity);
   }
 
   cameraUrl() {

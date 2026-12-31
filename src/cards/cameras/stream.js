@@ -1,6 +1,7 @@
 // Camera pictures that keep themselves up to date.
 
 import { provider } from "../../data/home.js";
+import { noteRefresh } from "../../data/refresh.js";
 import { esc } from "../../lib/dom.js";
 import { resting } from "../../lib/ticker.js";
 
@@ -29,12 +30,16 @@ export function attachStream(img, entity, every = 3000, fitTile = false) {
     if (!url) return void (img._frame = setTimeout(tick, every));
     const next = new Image();
     next.onload = () => {
+      noteRefresh(entity);
       if (!img.isConnected) return;
       img.src = next.src;
       img.hidden = false;
       img._frame = setTimeout(tick, every);
     };
-    next.onerror = () => (img._frame = setTimeout(tick, Math.max(every, 10000)));
+    next.onerror = () => {
+      noteRefresh(entity, new Error("no picture"));
+      img._frame = setTimeout(tick, Math.max(every, 10000));
+    };
     const w = fitTile
       ? Math.ceil(((img.parentElement?.clientWidth || 320) * (devicePixelRatio || 1)) / 160) * 160
       : 0;

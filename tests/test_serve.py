@@ -226,7 +226,7 @@ class ServeTest(unittest.TestCase):
         self.assertEqual(received[-1], "closed")
 
     def test_websocket_refuses_other_sites(self):
-        for origin in (None, "null", "https://other.example"):
+        for origin in (None, "null", "https://other.example", "http://["):
             with self.subTest(origin):
                 _, _, headers = self.open_websocket(origin)
                 self.assertIn(b" 403 ", headers.splitlines()[0])
@@ -307,6 +307,26 @@ class ServeTest(unittest.TestCase):
         with socket.create_connection(address, timeout=10) as connection:
             connection.sendall(b"GET / HTTP/nonsense\r\n\r\n")
             self.assertIn(b"400", connection.makefile("rb").read())
+
+    def test_malformed_address(self):
+        address = ("127.0.0.1", self.server.server_port)
+        for path in (b"/ha/api/caf\xe9", b"/people/%00"):
+            with (
+                self.subTest(path),
+                socket.create_connection(address, timeout=10) as connection,
+            ):
+                connection.sendall(b"GET " + path + b" HTTP/1.0\r\n\r\n")
+                self.assertIn(b" 400 ", connection.makefile("rb").readline())
+        self.assertEqual(received, [])
+
+    def test_silent_connections_are_closed(self):
+        address = ("127.0.0.1", self.server.server_port)
+        handler = self.server.RequestHandlerClass
+        with (
+            mock.patch.object(handler, "timeout", 0.1),
+            socket.create_connection(address, timeout=10) as connection,
+        ):
+            self.assertEqual(connection.recv(1), b"")
 
 
 class SettingsTest(unittest.TestCase):

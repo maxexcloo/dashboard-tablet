@@ -124,31 +124,48 @@ test("history keeps numeric readings, in milliseconds", async () => {
   ]);
 });
 
-test("calendars are read through the proxy, and one failing leaves the others", async (t) => {
+test("reconnecting rejects what was waiting and leaves the new connection alone", async () => {
+  ws.receive({ type: "auth_ok" });
+  const waiting = client.send({ type: "ping" });
+  client.reconnect();
+  await assert.rejects(waiting, /disconnected/);
+  client.ws.readyState = 0; // still connecting when the old heartbeat was due
+  mock.timers.tick(45000);
+  assert.notEqual(client.ws, ws);
+  assert.equal(client.ws.readyState, 0);
+});
+
+test("a heartbeat without an answer closes the connection", () => {
+  ws.receive({ type: "auth_ok" });
+  mock.timers.tick(30000);
+  assert.equal(ws.sent.at(-1).type, "ping");
+  mock.timers.tick(10000);
+  assert.equal(client.status, "disconnected");
+});
+
+test("calendars are read through the proxy", async (t) => {
   t.mock.method(globalThis, "fetch", async (url) => {
-    if (!url.startsWith("/ha/api/calendars/calendar.good?")) return { ok: false };
-    return {
-      ok: true,
-      json: async () => [
-        { summary: "Trip", start: { date: "2026-01-02" }, end: { date: "2026-01-03" } },
-        {
-          summary: "Lunch",
-          start: { dateTime: "2026-01-02T01:00:00Z" },
-          end: { dateTime: "2026-01-02T02:00:00Z" },
-        },
-      ],
-    };
+    assert.ok(url.startsWith("/ha/api/calendars/calendar.a?start=1970"));
+    return Response.json([
+      { summary: "Trip", start: { date: "2026-01-02" }, end: { date: "2026-01-03" } },
+      {
+        summary: "Lunch",
+        start: { dateTime: "2026-01-02T01:00:00Z" },
+        end: { dateTime: "2026-01-02T02:00:00Z" },
+      },
+    ]);
   });
-  const events = await client.fetchCalendarEvents(
-    ["calendar.bad", "calendar.good"],
-    new Date(0),
-    new Date(1),
-  );
+  const events = await client.fetchCalendarEvents("calendar.a", new Date(0), new Date(1));
   assert.deepEqual(
     events.map((e) => [e.summary, e.allDay, e.calendar, +e.start]),
     [
-      ["Trip", true, "calendar.good", +new Date(2026, 0, 2)],
-      ["Lunch", false, "calendar.good", Date.UTC(2026, 0, 2, 1)],
+      ["Trip", true, "calendar.a", +new Date(2026, 0, 2)],
+      ["Lunch", false, "calendar.a", Date.UTC(2026, 0, 2, 1)],
     ],
   );
+});
+
+test("a calendar that can't be read is an error, not an empty one", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response("", { status: 502 }));
+  await assert.rejects(client.fetchCalendarEvents("calendar.a", new Date(0), new Date(1)), /502/);
 });

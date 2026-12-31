@@ -1,7 +1,7 @@
 // Home Assistant WebSocket client. serve.py's proxy signs in, so auth_required needs no answer here.
 // Provider interface (shared with MockProvider):
 //   connect(), on("state"|"status", cb), getState(id), callService(domain, service, data),
-//   fetchHistory(id, start) -> [{t, v}], fetchStateHistory(ids, start) -> { id: [{t, s}] }, fetchCalendarEvents(ids, start, end) -> [{summary, start, end, calendar}],
+//   fetchHistory(id, start) -> [{t, v}], fetchStateHistory(ids, start) -> { id: [{t, s}] }, fetchCalendarEvents(id, start, end) -> [{summary, start, end, calendar}],
 //   fetchHolidays(start, end) -> the same,
 //   cameraUrl(id) -> string|null, status
 
@@ -31,6 +31,7 @@ export class HAClient {
 
   connect() {
     clearTimeout(this.reconnectTimer);
+    this._drop();
     this._setStatus("connecting");
     const ws = new WebSocket(
       `${location.origin.replace(/^http/, "ws")}${this.proxy}/api/websocket`,
@@ -40,15 +41,20 @@ export class HAClient {
     ws.onerror = () => ws.close();
     ws.onclose = () => {
       if (this.ws !== ws) return;
-      clearInterval(this.heartbeat);
-      for (const { reject } of this.pending.values()) reject(new Error("disconnected"));
-      this.pending.clear();
+      this._drop();
       if (this.status !== "auth_failed") {
         this._setStatus("disconnected");
         this.reconnectTimer = setTimeout(() => this.connect(), this.backoff);
         this.backoff = Math.min(this.backoff * 2, 30000);
       }
     };
+  }
+
+  // The old connection's answers aren't coming any more.
+  _drop() {
+    clearInterval(this.heartbeat);
+    for (const { reject } of this.pending.values()) reject(new Error("disconnected"));
+    this.pending.clear();
   }
 
   reconnect() {
@@ -110,30 +116,23 @@ export class HAClient {
     );
   }
 
-  // REST endpoint, through serve.py's proxy.
-  async fetchCalendarEvents(ids, start, end) {
+  // REST endpoint, through serve.py's proxy, which gives Home Assistant 20 seconds.
+  async fetchCalendarEvents(id, start, end) {
     const q = `start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`;
-    const lists = await Promise.all(
-      ids.map(async (id) => {
-        try {
-          const r = await fetch(`${this.proxy}/api/calendars/${id}?${q}`);
-          if (!r.ok) return [];
-          const events = await r.json();
-          return events.map((e) => ({
-            summary: e.summary,
-            start: new Date(e.start.dateTime || e.start.date + "T00:00:00"),
-            end: new Date(e.end.dateTime || e.end.date + "T00:00:00"),
-            allDay: !e.start.dateTime,
-            location: e.location,
-            description: e.description,
-            calendar: id,
-          }));
-        } catch {
-          return [];
-        }
-      }),
-    );
-    return lists.flat();
+    const r = await fetch(`${this.proxy}/api/calendars/${id}?${q}`, {
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const events = await r.json();
+    return events.map((e) => ({
+      summary: e.summary,
+      start: new Date(e.start.dateTime || e.start.date + "T00:00:00"),
+      end: new Date(e.end.dateTime || e.end.date + "T00:00:00"),
+      allDay: !e.start.dateTime,
+      location: e.location,
+      description: e.description,
+      calendar: id,
+    }));
   }
 
   // Public holidays, as calendar events, from the calendar of Home Assistant's Holiday integration.
@@ -142,7 +141,7 @@ export class HAClient {
       const { entities } = await this.send({ type: "config/entity_registry/list_for_display" });
       this.holidayCalendar = entities.find((e) => e.pl === "holiday")?.ei;
     }
-    return this.holidayCalendar ? this.fetchCalendarEvents([this.holidayCalendar], start, end) : [];
+    return this.holidayCalendar ? this.fetchCalendarEvents(this.holidayCalendar, start, end) : [];
   }
 
   // Items of a to-do list: [{uid, summary, status: "needs_action" | "completed", due?, description?}]
@@ -224,7 +223,7 @@ export class HAClient {
       const timeout = setTimeout(() => ws.close(), 10000);
       this.send({ type: "ping" }).then(
         () => clearTimeout(timeout),
-        () => {},
+        () => clearTimeout(timeout),
       );
     }, 30000);
   }

@@ -1,6 +1,7 @@
 // What the weather is: conditions in words, forecasts, wind, and the time of day in each city's sky.
 
 import { provider, st } from "../../data/home.js";
+import { latest, refresh } from "../../data/refresh.js";
 import { C } from "../../lib/config.js";
 import { sunTimes } from "../../lib/daylight.js";
 import { cap, MIN } from "../../lib/format.js";
@@ -26,14 +27,20 @@ const WEATHER = {
 };
 
 export const wx = (s) => WEATHER[s] ?? ["cloud", s ? cap(s) : "—", "c-grey"];
-export let forecasts = {};
+
+// A city's daily forecast from today on: the last one read may have begun on a day that's over.
+export function forecastOf(c) {
+  const day = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: c.tz }); // 2026-01-31
+  const today = day(Date.now());
+  return (latest(c.weather) ?? []).filter((f) => day(f.datetime) >= today);
+}
 
 export function wxView(c, w) {
   const s = w?.state,
     label = wx(s)[1];
   if (!c.forecastCondition || !/rain|lightning|pouring|hail/.test(s ?? ""))
     return { state: s, label };
-  const chance = forecasts[c.weather]?.[0]?.precipitation_probability;
+  const chance = forecastOf(c)[0]?.precipitation_probability;
   return { state: chance >= 80 ? s : "partlycloudy", label: `${label} likely` };
 }
 
@@ -41,11 +48,7 @@ export async function refreshForecasts() {
   await Promise.all(
     C.cities
       .filter((c) => c.weather)
-      .map(async (c) => {
-        try {
-          forecasts[c.weather] = await provider.fetchForecast(c.weather, "daily");
-        } catch {}
-      }),
+      .map((c) => refresh(c.weather, () => provider.fetchForecast(c.weather, "daily"))),
   );
   redraw("weather");
 }

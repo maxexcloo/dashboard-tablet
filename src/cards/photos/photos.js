@@ -1,12 +1,16 @@
 // The photo card ("on this day") and its popup.
 
 import { useMock } from "../../data/home.js";
+import { noteRefresh } from "../../data/refresh.js";
 import { $, buzz, esc } from "../../lib/dom.js";
 import { DAY, MIN } from "../../lib/format.js";
 import { icon } from "../../lib/icons.js";
 import { enablePaging, openModal, pagerControls, setDots } from "../../lib/popup.js";
 
-let memories = [];
+const FAVOURITES = "Favourite Photos";
+let favourites = []; // every one, as last read
+let memories = []; // those picked for today
+let retry;
 let memIndex = 0;
 const pad2 = (x) => String(x).padStart(2, "0");
 
@@ -41,15 +45,18 @@ function pickMemories(list) {
 }
 
 export async function loadMemories() {
+  clearTimeout(retry);
   try {
     // serve.py lists the favourite photos in Immich; the demo has its own.
     const res = await fetch(useMock ? "memories/memories.json" : "/immich/memories");
-    if (!res.ok) throw new Error(res.status);
-    memories = pickMemories(await res.json());
-  } catch {
-    memories = [];
-    setTimeout(loadMemories, 5 * MIN);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    favourites = await res.json();
+    noteRefresh(FAVOURITES);
+  } catch (error) {
+    noteRefresh(FAVOURITES, error);
+    retry = setTimeout(loadMemories, 5 * MIN);
   }
+  memories = pickMemories(favourites);
   memIndex = 0;
   renderMemory();
 }
@@ -99,10 +106,11 @@ export function nextMemory() {
 
 export function openMemory() {
   if (!memories.length) return;
+  const list = memories; // it may be picked afresh while the popup's open
   let i = memIndex;
-  const count = memories.length;
+  const count = list.length;
   const show = (body, dir = 0) => {
-    const m = memories[i];
+    const m = list[i];
     $("#modal-title").textContent = `${m.kind} · ${yearsAgo(m)}`;
     body.querySelector(".mem-view").innerHTML =
       `${memLayer(m, dir > 0 ? "in-next" : dir < 0 ? "in-prev" : "")}<div class="mem-shade"></div>
