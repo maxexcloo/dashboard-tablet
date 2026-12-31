@@ -1,4 +1,4 @@
-# Home Dashboard
+# Dashboard Tablet
 
 Home Assistant wall dashboard for a 2944 × 1840 Android tablet: weather, people,
 transport, Bingo (the vacuum), air quality, photos and cameras. It is a static
