@@ -53,12 +53,12 @@ jobs:
           cache-to: type=gha,mode=max
           context: .
           load: true
-          tags: home-dashboard
+          tags: dashboard-tablet
       - name: Smoke-Test Image
         run: |
           docker run --cap-drop=ALL --detach --env HA_ACCESS_TOKEN=smoke \
             --env HA_URL=http://127.0.0.1:8123 --name smoke --publish 8080:8080 --read-only \
-            --volume "$PWD/example/settings.js:/app/settings.js:ro" home-dashboard
+            --volume "$PWD/example/settings.js:/app/settings.js:ro" dashboard-tablet
           trap 'docker logs smoke; docker rm --force smoke' EXIT
           for _ in {1..30}; do
             if curl -fsS http://127.0.0.1:8080/version > /dev/null; then

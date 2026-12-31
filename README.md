@@ -54,7 +54,7 @@ status pill to list them, along with any data that has stopped refreshing.
 
 ## Deployment
 
-Pushes to `main` publish `ghcr.io/maxexcloo/home-dashboard`, tagged `latest` and
+Pushes to `main` publish `ghcr.io/maxexcloo/dashboard-tablet`, tagged `latest` and
 `<date>-<workflow-run-number>`. Mount `settings.js` into `/app`, plus `people/`
 for your own photos, set `HA_URL`, `HA_ACCESS_TOKEN`, `IMMICH_URL` and
 `IMMICH_API_KEY`, and serve port 8080 behind a private address that keeps the
