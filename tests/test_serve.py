@@ -42,13 +42,13 @@ class Upstream(BaseHTTPRequestHandler):
         if self.headers["Upgrade"]:
             self.websocket()
             return
-        if self.path == "/api/garbled":
+        if "garbled" in self.path:
             self.wfile.write(b"nonsense\r\n\r\n")
             return
         body = b'{"from": "upstream"}'
-        self.send_response(404 if self.path == "/api/missing" else 200)
+        self.send_response(404 if "missing" in self.path else 200)
         self.send_header("Content-Type", "application/json")
-        missing = 1 if self.path == "/api/truncated" else 0
+        missing = 1 if "truncated" in self.path else 0
         self.send_header("Content-Length", str(len(body) + missing))
         self.end_headers()
         self.wfile.write(body)
@@ -181,16 +181,47 @@ class ServeTest(unittest.TestCase):
         )
 
     def test_proxy_passes_on_errors(self):
-        response, body = self.get("/ha/api/missing")
+        response, body = self.get("/ha/api/calendars/calendar.missing")
         self.assertEqual((response.status, body), (404, b'{"from": "upstream"}'))
 
     def test_proxy_broken_replies(self):
-        for path in ("/ha/api/garbled", "/ha/api/truncated"):
-            with self.subTest(path):
+        for name in ("garbled", "truncated"):
+            with self.subTest(name):
+                path = f"/ha/api/calendars/calendar.{name}"
                 self.assertEqual(self.get(path)[0].status, 502)
 
-    def test_proxy_covers_only_the_api(self):
-        self.assertEqual(self.get("/ha/auth/token")[0].status, 404)
+    def test_proxy_covers_pictures(self):
+        paths = (
+            "/api/camera_proxy/camera.a?width=320&_=1",
+            "/api/image_proxy/image.map_0?state=2026-01-02T03%3A04%3A05%2B00%3A00",
+            f"/api/image/serve/{'0a' * 16}/512x512",
+            f"/api/image/serve/{'0a' * 16}/original",
+        )
+        for path in paths:
+            with self.subTest(path):
+                self.assertEqual(self.get(f"/ha{path}")[0].status, 200)
+        self.assertEqual(received, [(path, f"Bearer {TOKEN}") for path in paths])
+
+    def test_proxy_covers_nothing_else(self):
+        for path in (
+            "/ha/api/",
+            "/ha/api/calendars",
+            "/ha/api/calendars/",
+            "/ha/api/calendars/../states",
+            "/ha/api/calendars/%2e%2e/states",
+            "/ha/api/calendars/calendar.a/../../states",
+            "/ha/api/calendars/calendar.a%2f..%2f..%2fstates",
+            "/ha/api/camera_proxy/image.a",
+            "/ha/api/camera_proxy_stream/camera.a",
+            "/ha/api/config",
+            "/ha/api/image/serve/../../states",
+            "/ha/api/states",
+            "/ha/api/websocket/",
+            "/ha/auth/token",
+            "/ha/local/photo.jpg",
+        ):
+            with self.subTest(path):
+                self.assertEqual(self.get(path)[0].status, 404)
         self.assertEqual(received, [])
 
     def open_websocket(self, origin):
@@ -238,7 +269,8 @@ class ServeTest(unittest.TestCase):
             url = self.serve.HA_URL
             self.addCleanup(setattr, self.serve, "HA_URL", url)
             self.serve.HA_URL = f"http://127.0.0.1:{unused.getsockname()[1]}"
-            self.assertEqual(self.get("/ha/api/states")[0].status, 502)
+            path = "/ha/api/calendars/calendar.a"
+            self.assertEqual(self.get(path)[0].status, 502)
             _, _, headers = self.open_websocket("https://dashboard.example")
             self.assertIn(b" 502 ", headers.splitlines()[0])
 

@@ -55,7 +55,7 @@ export function openConnection() {
     "Connection",
     `<div class="detail">
       <div class="facts">
-        <div class="tile fact"><div class="sub">Source</div><b>${useMock ? "Demo Data" : provider.usingSample ? "Sample Data" : "Home Assistant"}</b><span>${esc(useMock ? "Chosen by ?mock in the address" : provider.usingSample ? `Waiting for ${C.ha.url}` : C.ha.url)}</span></div>
+        <div class="tile fact"><div class="sub">Source</div><b>${useMock ? "Demo Data" : provider.usingSample ? "Sample Data" : "Home Assistant"}</b><span>${esc(useMock ? "Chosen by ?mock in the address" : provider.usingSample ? "Waiting for Home Assistant" : `Through ${location.host}`)}</span></div>
         <div class="tile fact"><div class="sub">Status</div><b>${label}</b><span>${new Date().toLocaleTimeString()}</span></div>
         <div class="tile fact"><div class="sub">Entities Found</div><b>${ids.length - missing.length} / ${ids.length}</b><span>${missing.length ? "Some IDs need updating" : "All configured entities present"}</span></div>
       </div>

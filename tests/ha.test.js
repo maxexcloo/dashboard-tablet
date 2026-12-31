@@ -32,7 +32,7 @@ let ws;
 
 beforeEach(() => {
   mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
-  client = new HAClient({ ha: { url: "https://ha.example/", proxy: "/ha" } }, ["sensor.a"]);
+  client = new HAClient({ ha: { proxy: "/ha" } }, ["sensor.a"]);
   client.connect();
   ws = client.ws;
 });
@@ -168,4 +168,30 @@ test("calendars are read through the proxy", async (t) => {
 test("a calendar that can't be read is an error, not an empty one", async (t) => {
   t.mock.method(globalThis, "fetch", async () => new Response("", { status: 502 }));
   await assert.rejects(client.fetchCalendarEvents("calendar.a", new Date(0), new Date(1)), /502/);
+});
+
+test("pictures come through the proxy, without Home Assistant's tokens", () => {
+  const entities = {
+    "camera.a": { s: "idle", a: { access_token: "secret" } },
+    "camera.off": { s: "unavailable" },
+    "image.map": {
+      s: "2026-01-02T03:04:05+00:00",
+      a: { entity_picture: "/api/image_proxy/image.map?token=secret" },
+    },
+    "person.a": { s: "home", a: { entity_picture: "/api/image/serve/0a1b/512x512" } },
+    "person.b": { s: "home" },
+  };
+  ws.receive({ type: "auth_ok" });
+  ws.receive({ id: client.subId, type: "event", event: { a: entities } });
+
+  assert.equal(client.cameraUrl("camera.a"), "/ha/api/camera_proxy/camera.a");
+  assert.equal(client.cameraUrl("camera.off"), null);
+  assert.equal(client.cameraUrl("camera.missing"), null);
+  assert.equal(
+    client.imageUrl("image.map"),
+    "/ha/api/image_proxy/image.map?state=2026-01-02T03%3A04%3A05%2B00%3A00",
+  );
+  assert.equal(client.imageUrl("person.a"), "/ha/api/image/serve/0a1b/512x512");
+  assert.equal(client.imageUrl("person.b"), null);
+  assert.equal(client.imageUrl("person.missing"), null);
 });

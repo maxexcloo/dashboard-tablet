@@ -9,7 +9,6 @@ const toIso = (sec) => (sec == null ? null : new Date(sec * 1000).toISOString())
 
 export class HAClient {
   constructor({ ha }, entityIds) {
-    this.url = ha.url.replace(/\/$/, "");
     this.proxy = ha.proxy;
     this.entityIds = entityIds;
     this.states = new Map();
@@ -162,17 +161,21 @@ export class HAClient {
     return res?.response?.[entityId]?.forecast ?? [];
   }
 
-  // Image entities (e.g. the Roborock map) carry a tokenised entity_picture URL.
+  // An entity's picture, through serve.py's proxy, which signs in, so the token in its address isn't needed. An image
+  // entity (e.g. the Roborock map) has the time its picture last changed as its state: a new picture, a new address.
   imageUrl(id) {
-    const pic = this.getState(id)?.attributes?.entity_picture;
-    return pic ? this.url + pic : null;
+    const entity = this.getState(id);
+    const path = entity?.attributes.entity_picture?.split("?")[0];
+    if (!path) return null;
+    const version = id.startsWith("image.") ? `?state=${encodeURIComponent(entity.state)}` : "";
+    return `${this.proxy}${path}${version}`;
   }
 
   // Snapshot URL. These cameras stream RTSP/HLS, so HA's MJPEG stream endpoint sends no
-  // frames; the dashboard refreshes snapshots instead. The token rotates, so ask each time.
+  // frames; the dashboard refreshes snapshots instead. None while the camera is unavailable.
   cameraUrl(id) {
-    const token = this.getState(id)?.attributes?.access_token;
-    return token ? `${this.url}/api/camera_proxy/${id}?token=${token}` : null;
+    const state = this.getState(id)?.state;
+    return state && state !== "unavailable" ? `${this.proxy}/api/camera_proxy/${id}` : null;
   }
 
   _setStatus(s) {

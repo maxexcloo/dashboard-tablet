@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Serves the dashboard built into dist/ with its private files, passing /ha/api/... GET requests and its WebSocket on
-to Home Assistant, and favourite photos from Immich, so their credentials stay out of the browser."""
+"""Serves the dashboard built into dist/ with its private files, passing its WebSocket and requests for calendars and
+pictures on to Home Assistant, and favourite photos from Immich, so their credentials stay out of the browser."""
 
 import contextlib
 import http.client
@@ -22,6 +22,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 IMMICH_API_KEY = os.environ.get("IMMICH_API_KEY")
 IMMICH_URL = os.environ.get("IMMICH_URL", "").rstrip("/")
+
+# All the dashboard asks of Home Assistant's REST API: a calendar's events, a camera's latest picture, an image entity's
+# picture (Bingo's map) and a person's uploaded photo. Matched whole, so there's no "..", encoded or not.
+HA_PATHS = re.compile(
+    r"/api/(?:"
+    r"calendars/calendar\.[a-z0-9_]+"
+    r"|camera_proxy/camera\.[a-z0-9_]+"
+    r"|image_proxy/image\.[a-z0-9_]+"
+    r"|image/serve/[0-9a-f]{32}/(?:original|[0-9]+x[0-9]+)"
+    r")(?:\?[!-~]*)?"
+)
 
 # Private or mounted files, served from beside this script; everything else is in dist/.
 UNBUNDLED = ("/memories/", "/people/")
@@ -83,7 +94,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(400, "Malformed address")
         elif self.path == "/ha/api/websocket":
             self.websocket()
-        elif self.path.startswith("/ha/api/"):
+        elif self.path.startswith("/ha/"):
             self.proxy()
         elif self.path == "/immich/memories":
             self.memories()
@@ -188,7 +199,11 @@ class Handler(SimpleHTTPRequestHandler):
             self.reply(*reply)
 
     def proxy(self):
-        request = urllib.request.Request(HA_URL + self.path.removeprefix("/ha"))
+        path = self.path.removeprefix("/ha")
+        if not HA_PATHS.fullmatch(path):
+            self.send_error(404, "Not something the dashboard asks for")
+            return
+        request = urllib.request.Request(HA_URL + path)
         # Not sent on if Home Assistant redirects elsewhere.
         request.add_unredirected_header("Authorization", f"Bearer {HA_ACCESS_TOKEN}")
         if reply := self.fetch("Home Assistant", request):
