@@ -61,7 +61,7 @@ for your own photos, set `HA_URL`, `HA_ACCESS_TOKEN`, `IMMICH_URL` and
 `Host` header and passes WebSockets on. The dashboard reloads itself when the
 container restarts.
 
-[Kubelab](https://github.com/maxexcloo/kubelab/tree/main/apps/base/home-dashboard)
+[Kubelab](https://github.com/maxexcloo/kubelab/tree/main/apps/base/dashboard-tablet)
 runs mine, with each setting a field of the same name in 1Password, except the
 Home Assistant token in `provider-home-assistant-access-token`; the Immich key is
 in `provider-immich-api-key`.
